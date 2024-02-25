@@ -1,0 +1,167 @@
+from flask import Flask, render_template, request
+from bs4 import BeautifulSoup
+import requests
+import boto3
+import tkinter as tk
+from tkinter import messagebox
+
+#爬蟲主程式檔案
+app = Flask(__name__)
+
+#################################
+#            爬蟲               #
+################################
+# 工作內容
+def job_content(soup):
+    # 找到包含特定屬性值的 div 元素
+    job_description_div = soup.find('div', {'class': 'job-address'})
+
+    if job_description_div:
+        # 獲取 job_description 屬性的值
+        job_description_text = job_description_div.get('jobdescription', '')
+
+        # 解析 HTML 格式的文字內容
+        soup_description = BeautifulSoup(job_description_text, 'html.parser')
+        text_content = soup_description.get_text(strip=True)
+
+        return text_content
+
+    # 如果沒有找到相應元素，返回空字符串
+    return ''
+
+
+def extract_data(soup, section_title):
+    # 找到包含特定標題的h3標籤
+    h3_element = soup.find('h3', {'class': 'h3'}, string=section_title)
+
+    if h3_element:
+        # 找到h3標籤的父級div
+        div_element = h3_element.find_parent('div', {'class': 'list-row__head'})
+
+        # 找到目標元素
+        target_elements = div_element.find_next_sibling().find_all(['u', 'p'])
+
+        # 獲取文字內容
+        result_texts = [element.text for element in target_elements]
+        return result_texts
+    else:
+        return []
+
+#若不拘
+def extract_data_general(soup, section_title):
+    # 找到包含特定標題的h3標籤
+    h3_element = soup.find('h3', {'class': 'h3'}, string=section_title)
+
+    if h3_element:
+        div_element = h3_element.find_parent('div', {'class': 'list-row__head'})
+        target_element = div_element.find_next_sibling().find('div', {'class': 't3 mb-0'})
+        result_text = target_element.text.strip()
+        return [result_text]
+    else:
+        return []
+
+def extract_data_based_on_tag(soup, section_title):
+    result_texts = extract_data(soup, section_title)
+    
+    if not result_texts:
+        result_texts = extract_data_general(soup, section_title)
+
+    return result_texts
+
+# 公司名稱
+def get_company_name(soup):
+    company_name_element = soup.find('a', {'class': 'btn-link', 'data-gtm-head': '公司名稱'})
+    if company_name_element:
+        return company_name_element['title']
+    else:
+        return ""
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/signup')
+def signup():
+    return render_template('signup.html')
+
+@app.route('/submit', methods=['POST'])
+def submit():
+    user_input_url = request.form['url']
+
+    #需修改成訊息方塊
+    # 防呆-1 檢查是否為104的網址
+    if not user_input_url.startswith('https://www.104.com.tw/job/'):
+        return "錯誤：請輸入有效的 104 職缺網址（https://www.104.com.tw/job/ 開頭）"
+
+    response = requests.get(user_input_url)
+
+    if response.status_code == 200:
+        soup = BeautifulSoup(response.text, 'html.parser')
+
+        job_result_texts = extract_data_based_on_tag(soup, '職務類別') #tag存在
+        tools_result_texts = extract_data_based_on_tag(soup, '擅長工具') #tag存在
+        skills_result_texts = extract_data_based_on_tag(soup, '工作技能') #tag存在 但尚未有完整列表
+        other_result_texts = extract_data_based_on_tag(soup, '其他條件')
+        company_result_text = get_company_name(soup)
+        job_content_text = job_content(soup)
+
+        # 將資訊傳遞給模板
+        return render_template('Job_info.html',
+                               job_content_text=job_content_text,
+                               job_result_texts=job_result_texts,
+                               tools_result_texts=tools_result_texts,
+                               skills_result_texts=skills_result_texts,
+                               other_result_texts=other_result_texts,
+                               company_result_text=company_result_text)
+
+    else:
+        return f"無法獲取網頁內容，狀態碼: {response.status_code}"
+
+#################################################################################
+#    確認職務資料後點選提交 交由系統依據職務類別+擅長工具比對資料庫關鍵字、分配題目   #
+###############################################################################
+    
+# 初始化 DynamoDB client
+dynamodb = boto3.resource('dynamodb', region_name='ap-east-1')
+table_name = 'questions'
+table = dynamodb.Table(table_name)
+
+@app.route('/assign', methods=['POST'])
+def assign():
+    if request.method == 'POST':
+        try:
+            # 獲取表單提交的擅長工具文本 + 職務類別文本
+            tool_text = request.form['tools']
+            job_text = request.form['jobs']
+            
+            # 將擅長工具文本 + 職務類別文本進行分割，再對每個字詞進行比對
+            tool_keywords = [keyword.strip() for keyword in tool_text.split(',')]
+            job_keywords = [keyword.strip() for keyword in job_text.split(',')]
+            
+            # 儲存找到的題目內容
+            found_question_contents = []
+            
+            # 查詢 DynamoDB 表格以獲取相關題目內容
+            for keyword in tool_keywords + job_keywords:
+                response = table.scan(
+                    FilterExpression="contains(tag, :keyword)",
+                    ExpressionAttributeValues={":keyword": keyword}
+                )
+                items = response['Items']
+                if items:
+                    for item in items:
+                        question_content = item['題目內容']
+                        found_question_contents.append(question_content)
+                        print(f"找到與關鍵字 '{keyword}' 相關的題目內容：{question_content}")
+                else:
+                    print(f"找不到與關鍵字 '{keyword}' 相關的題目內容")
+            
+            # 將找到的題目內容作為參數傳遞給 results.html 模板並渲染
+            return render_template('result.html', question_contents=found_question_contents)
+            
+        except KeyError:
+            # 如果找不到表單欄位，則拋出 KeyError 異常
+            return "表單欄位未找到"
+        
+if __name__ == '__main__':
+    app.run(debug=True)
