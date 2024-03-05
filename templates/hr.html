@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HR Questions</title>
+</head>
+<body>
+    <h1>人資題</h1>
+    {% if question %}
+    <p>Question: {{ question }}</p>
+    {% else %}
+    <p>No more questions.</p>
+    {% endif %}
+    <form action="{{ url_for('hr_question') }}" method="post">
+        <input type="submit" value="Next">
+    </form>
+</body>
+</html>

@@ -1,12 +1,13 @@
-from flask import Flask, render_template, request
+from flask import Flask, render_template, request, redirect, url_for, session
 from bs4 import BeautifulSoup
 import requests
 import boto3
-import tkinter as tk
-from tkinter import messagebox
+from boto3.dynamodb.conditions import Attr
+import random
 
 #爬蟲主程式檔案
 app = Flask(__name__)
+app.secret_key = "***REMOVED***"
 
 #################################
 #            爬蟲               #
@@ -129,39 +130,98 @@ table = dynamodb.Table(table_name)
 @app.route('/assign', methods=['POST'])
 def assign():
     if request.method == 'POST':
-        try:
-            # 獲取表單提交的擅長工具文本 + 職務類別文本
-            tool_text = request.form['tools']
-            job_text = request.form['jobs']
-            
-            # 將擅長工具文本 + 職務類別文本進行分割，再對每個字詞進行比對
-            tool_keywords = [keyword.strip() for keyword in tool_text.split(',')]
-            job_keywords = [keyword.strip() for keyword in job_text.split(',')]
-            
-            # 儲存找到的題目內容
-            found_question_contents = []
-            
-            # 查詢 DynamoDB 表格以獲取相關題目內容
-            for keyword in tool_keywords + job_keywords:
-                response = table.scan(
-                    FilterExpression="contains(tag, :keyword)",
-                    ExpressionAttributeValues={":keyword": keyword}
-                )
-                items = response['Items']
+
+        # 獲取表單提交的擅長工具文本 + 職務類別文本
+        tool_text = request.form['tools']
+        job_text = request.form['jobs']
+
+        # 將擅長工具文本 + 職務類別文本進行分割，再對每個字詞進行比對
+        tool_keywords = [keyword.strip() for keyword in tool_text.split(',')]
+        job_keywords = [keyword.strip() for keyword in job_text.split(',')]
+
+        # 查詢 DynamoDB 表格以獲取相關題目內容
+        found_question_contents = []
+        for keyword in tool_keywords + job_keywords:
+            scan_kwargs = {
+                'FilterExpression': Attr("tag").contains(keyword)
+            }
+            done = False
+            start_key = None
+            while not done:
+                if start_key:
+                    scan_kwargs['ExclusiveStartKey'] = start_key
+                response = table.scan(**scan_kwargs)
+                items = response.get('Items', [])
                 if items:
                     for item in items:
                         question_content = item['題目內容']
                         found_question_contents.append(question_content)
-                        print(f"找到與關鍵字 '{keyword}' 相關的題目內容：{question_content}")
-                else:
-                    print(f"找不到與關鍵字 '{keyword}' 相關的題目內容")
-            
-            # 將找到的題目內容作為參數傳遞給 results.html 模板並渲染
-            return render_template('result.html', question_contents=found_question_contents)
-            
-        except KeyError:
-            # 如果找不到表單欄位，則拋出 KeyError 異常
-            return "表單欄位未找到"
-        
+                start_key = response.get('LastEvaluatedKey', None)
+                done = start_key is None
+
+        # 初始化人資和技術問題索引
+        session['hr_index'] = session['tech_index'] = 0
+
+        # 檢索人資問題
+        scan_kwargs = {
+            'FilterExpression': Attr("關鍵字").eq("人資")
+        }
+        hr_questions = []
+        done = False
+        start_key = None
+        while not done:
+            if start_key:
+                scan_kwargs['ExclusiveStartKey'] = start_key
+            response = table.scan(**scan_kwargs)
+            hr_questions += response.get('Items', [])
+            start_key = response.get('LastEvaluatedKey', None)
+            done = start_key is None
+
+        # 確保至少有三個人資問題，如果不足三個則全部使用
+        session['hr_questions'] = random.sample(hr_questions, min(3, len(hr_questions))) if len(hr_questions) >= 3 else hr_questions
+
+        # 確保至少有三個技術問題，如果不足三個則全部使用
+        session['tech_questions'] = random.sample(found_question_contents, min(3, len(found_question_contents))) if found_question_contents else []
+
+        # 重定向到第一個人資問題
+        return redirect(url_for('hr_question'))
+
+@app.route('/hr_question', methods=['GET', 'POST'])
+def hr_question():
+    # 從 session 中獲取人資問題和索引
+    hr_questions = session.get('hr_questions', [])
+    hr_index = session.get('hr_index', 0)
+    
+    # 檢查索引是否小於人資問題的數量
+    if hr_index < len(hr_questions):
+        # 獲取當前問題的內容
+        question_content = hr_questions[hr_index]['題目內容']
+        # 更新索引，準備下一個問題
+        session['hr_index'] = hr_index + 1
+        # 顯示人資問題的 HTML 模板
+        return render_template('hr.html', question=question_content)
+    else:
+        # 如果所有人資問題都已回答完畢，將用戶重定向到技術問題
+        return redirect(url_for('tech_question'))
+
+@app.route('/tech_question', methods=['GET', 'POST'])
+def tech_question():
+    # 從 session 中獲取技術問題和索引
+    tech_questions = session.get('tech_questions', [])
+    tech_index = session.get('tech_index', 0)
+    
+    # 檢查索引是否小於技術問題的數量
+    if tech_index < len(tech_questions):
+        # 獲取當前問題的內容
+        question = tech_questions[tech_index]
+        # 更新索引，準備下一個問題
+        session['tech_index'] = tech_index + 1
+        # 顯示技術問題的 HTML 模板
+        return render_template('tech.html', question=question)
+    else:
+        # 如果所有技術問題都已回答完畢，顯示信息，爾後是答題結束畫面
+        return "所有問題都已答完，感謝您的參與！"
+
+
 if __name__ == '__main__':
     app.run(debug=True)
