@@ -4,14 +4,16 @@ import requests
 import boto3
 from boto3.dynamodb.conditions import Attr
 import random
+import time
 
 #爬蟲主程式檔案
 app = Flask(__name__)
-app.secret_key = "***REMOVED***"
+app.secret_key = '***REMOVED***' 
 
 #################################
 #            爬蟲               #
 ################################
+
 # 工作內容
 def job_content(soup):
     # 找到包含特定屬性值的 div 元素
@@ -198,8 +200,11 @@ def hr_question():
         question_content = hr_questions[hr_index]['題目內容']
         # 更新索引，準備下一個問題
         session['hr_index'] = hr_index + 1
+
+        video_url = call_d_id(question_content)
+
         # 顯示人資問題的 HTML 模板
-        return render_template('hr.html', question=question_content)
+        return render_template('hr.html', question=question_content, video_url=video_url)
     else:
         # 如果所有人資問題都已回答完畢，將用戶重定向到技術問題
         return redirect(url_for('tech_question'))
@@ -221,7 +226,52 @@ def tech_question():
     else:
         # 如果所有技術問題都已回答完畢，顯示信息，爾後是答題結束畫面
         return "所有問題都已答完，感謝您的參與！"
-
+    
+######################################
+#             面試官影片             #
+####################################
+    
+def call_d_id(question):
+    url = 'https://api.d-id.com/talks'
+    payload = {
+        'script': {
+            'type': 'text',
+            'subtitles': 'false',
+            'provider': {
+                'type': 'microsoft',
+                'voice_id': 'zh-TW-HsiaoChenNeural'
+            },
+            'ssml': 'false',
+            'input': question
+        },
+        'config': {
+            'fluent': 'false',
+            'pad_audio': '0.0'
+        },
+        'source_url': 'https://create-images-results.d-id.com/DefaultPresenters/Emily_f/thumbnail.jpeg'
+    }
+    headers = {
+        'accept': 'application/json',
+        'content-type': 'application/json',
+        'authorization': 'Basic ***REMOVED***'
+    }
+    response = requests.post(url, json=payload, headers=headers)
+    talk_id = response.json().get('id')
+    delay = 3
+    while True:
+        url = f'https://api.d-id.com/talks/{talk_id}'
+        headers = {
+            'accept': 'application/json',
+            'authorization': 'Basic ***REMOVED***'
+        }
+        response = requests.get(url, headers=headers)
+        response_data = response.json()
+        if response_data.get('status') == 'done':
+            result_url = response_data.get('result_url')
+            break
+        else:
+            time.sleep(1)
+    return result_url
 
 if __name__ == '__main__':
     app.run(debug=True)

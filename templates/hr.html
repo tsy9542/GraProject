@@ -7,9 +7,17 @@
     <h1>人資題</h1>
     {% if question %}
     <p>Question: {{ question }}</p>
+
+    <!-- 影片播放器 -->
+    <video width="320" height="240" controls>
+        <source src="{{ video_url }}" type="video/mp4">
+        Your browser does not support the video tag.
+    </video>
+
     {% else %}
     <p>No more questions.</p>
     {% endif %}
+    
     <form action="{{ url_for('hr_question') }}" method="post">
         <input type="submit" value="Next">
     </form>
