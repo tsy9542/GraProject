@@ -3,12 +3,17 @@ from bs4 import BeautifulSoup
 import requests
 import boto3
 from boto3.dynamodb.conditions import Attr
+import os
+import re
 import random
 import time
 
 #爬蟲主程式檔案
 app = Flask(__name__)
-app.secret_key = '***REMOVED***' 
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "").strip()
+if len(app.secret_key) < 32:
+    raise RuntimeError("Set FLASK_SECRET_KEY to a random secret of at least 32 characters.")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
 #################################
 #            爬蟲               #
@@ -96,7 +101,10 @@ def submit():
     if not user_input_url.startswith('https://www.104.com.tw/job/'):
         return "錯誤：請輸入有效的 104 職缺網址（https://www.104.com.tw/job/ 開頭）"
 
-    response = requests.get(user_input_url)
+    try:
+        response = requests.get(user_input_url, timeout=(4, 12), allow_redirects=False)
+    except requests.RequestException:
+        return "暫時無法讀取職缺，請稍後再試。", 502
 
     if response.status_code == 200:
         soup = BeautifulSoup(response.text, 'html.parser')
@@ -232,6 +240,10 @@ def tech_question():
 ####################################
     
 def call_d_id(question):
+    """影片是選用功能。缺少設定或外部服務無法使用時，保留文字題目。"""
+    key = os.environ.get("DID_API_KEY", "").strip()
+    if not key or any(c.isspace() for c in key):
+        return None
     url = 'https://api.d-id.com/talks'
     payload = {
         'script': {
@@ -251,27 +263,40 @@ def call_d_id(question):
         'source_url': 'https://create-images-results.d-id.com/DefaultPresenters/Emily_f/thumbnail.jpeg'
     }
     headers = {
-        'accept': 'application/json',
-        'content-type': 'application/json',
-        'authorization': 'Basic ***REMOVED***'
+        "Accept": "application/json",
+        "Authorization": f"Basic {key}",
     }
-    response = requests.post(url, json=payload, headers=headers)
-    talk_id = response.json().get('id')
-    delay = 3
-    while True:
-        url = f'https://api.d-id.com/talks/{talk_id}'
-        headers = {
-            'accept': 'application/json',
-            'authorization': 'Basic ***REMOVED***'
-        }
-        response = requests.get(url, headers=headers)
-        response_data = response.json()
-        if response_data.get('status') == 'done':
-            result_url = response_data.get('result_url')
-            break
-        else:
-            time.sleep(1)
-    return result_url
+    # 只將授權標頭送到預定的 API。不要跟隨轉址、記錄請求或顯示供應商錯誤內容。
+    try:
+        response = requests.post(
+            url, json=payload, headers=headers, timeout=(4, 12), allow_redirects=False
+        )
+        if response.status_code not in (200, 201, 202):
+            return None
+        data = response.json()
+        talk_id = data.get("id") if isinstance(data, dict) else None
+        if not isinstance(talk_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", talk_id):
+            return None
 
-if __name__ == '__main__':
-    app.run(debug=True)
+        for _ in range(20):
+            response = requests.get(
+                f"{url}/{talk_id}", headers=headers, timeout=(3, 5), allow_redirects=False
+            )
+            if response.status_code != 200:
+                return None
+            data = response.json()
+            if not isinstance(data, dict):
+                return None
+            if data.get("status") == "done":
+                video = data.get("result_url")
+                return video if isinstance(video, str) and video.startswith("https://") else None
+            if data.get("status") not in ("created", "queued", "started", "processing"):
+                return None
+            time.sleep(1)
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
+if __name__ == "__main__":
+    app.run(debug=False)

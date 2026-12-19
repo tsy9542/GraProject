@@ -1,0 +1,15 @@
+#!/bin/sh
+# Inspect staged contents only. Never print matching lines or secret values.
+set -eu
+pattern="(secret_key|did_api_key)[[:space:]'\"\\]]*[[:space:]]*=[[:space:]]*['\"][^'\"]+|basic[[:space:]]+[a-z0-9+/_.:=-]{16,}"
+if git grep --cached -I -i -q -E "$pattern" -- '*.py' '*.js' '*.html' '*.json' '*.yml' '*.yaml'; then
+  echo "Commit blocked. Remove literal keys or Basic credentials from staged files." >&2
+  exit 1
+else
+  status=$?
+  [ "$status" = 1 ] || exit "$status"
+fi
+if git ls-files --cached -- '.env' '.env.*' '*/.env' '*/.env.*' '.flaskenv' '*/.flaskenv' ':!.env.example' ':!*/.env.example' | grep -q .; then
+  echo "Commit blocked. Keep local environment files out of Git." >&2
+  exit 1
+fi

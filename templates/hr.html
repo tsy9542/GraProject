@@ -8,11 +8,12 @@
     {% if question %}
     <p>Question: {{ question }}</p>
 
-    <!-- 影片播放器 -->
+    {% if video_url %}
     <video width="320" height="240" controls>
         <source src="{{ video_url }}" type="video/mp4">
         Your browser does not support the video tag.
     </video>
+    {% endif %}
 
     {% else %}
     <p>No more questions.</p>
