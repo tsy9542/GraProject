@@ -57,6 +57,8 @@
 - **Java、C++、C#、Go 透過 [JDoodle](https://www.jdoodle.com/compiler-api) 執行**（選用）：設定 `JDOODLE_CLIENT_ID`／`JDOODLE_CLIENT_SECRET` 後出現在語言選單，由後端轉送並比對輸出。
 - 編輯器使用 CodeMirror 6：語法上色、自動縮排、括號配對；草稿自動存在瀏覽器。
 
+**字型**：介面使用 [源泉圓體](https://github.com/ButTaiwan/gensen-font)（SIL OFL 1.1）。完整字型每個約 16 MB，[`scripts/build_fonts.py`](frontend/scripts/build_fonts.py) 把它裁成兩包 woff2：介面與題庫用到的 1,195 字（每個字重約 240 KB，首頁必載），以及其餘 4,476 個 Big5 常用字（約 1 MB，畫面出現時才下載）。
+
 **面試流程**
 - 面試官用瀏覽器語音朗讀題目，可以用說的回答（Web Speech API，Chrome／Edge）
 - 回答太短或太抽象時追問一次

@@ -2,7 +2,7 @@
 name: Deploy demo to GitHub Pages
 on:
   push:
-    branches: [main, v2-redesign]
+    branches: [main]  # github-pages 環境只允許 main 部署
     paths: ["frontend/**", "api/app/data/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
