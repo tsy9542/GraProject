@@ -184,7 +184,7 @@ Gemini 金鑰可在 [Google AI Studio](https://aistudio.google.com/) 申請。�
 ## 測試與 CI
 
 ```sh
-cd api && python -m pytest -q      # 29 項
+cd api && python -m pytest -q      # 30 項
 cd crawler && cargo test           # 20 項，另有 cargo clippy -D warnings
 cd frontend && npm run build       # TypeScript 型別檢查與打包
 ```

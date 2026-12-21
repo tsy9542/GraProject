@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import type { Language } from '../lib/coding/runner'
+import { lazyWithReload } from '../lib/lazyReload'
 import { api, ApiError, KIND_LABEL, type Interview } from '../lib/api'
 import { useDictation, useSpeaker } from '../lib/speech'
 
 // 程式編輯器較大，只有輪到程式題時才載入
-const CodingPanel = lazy(() => import('../components/CodingPanel'))
+const CodingPanel = lazyWithReload(() => import('../components/CodingPanel'))
 
 const VOICE_KEY = 'gp-voice'
 
@@ -32,7 +33,8 @@ export default function Room() {
   const navigate = useNavigate()
   const [interview, setInterview] = useState<Interview | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [started, setStarted] = useState(false)
+  // 網站更新而自動重新整理時，直接接續作答，不用再按一次開始
+  const [started, setStarted] = useState(() => { try { return !!sessionStorage.getItem('gp-chunk-reload') } catch { return false } })
   const [answer, setAnswer] = useState('')
   const [sending, setSending] = useState(false)
   const [finishing, setFinishing] = useState(false)

@@ -27,6 +27,12 @@ class BrowserRunner {
   private spawn() {
     if (this.worker) return this.worker
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    // worker 檔案載入失敗（例如網站剛更新、舊檔名已不存在）時，不要讓測資一直等到逾時
+    w.onerror = () => {
+      this.worker = null
+      this.pending.forEach(p => p.resolve({ stdout: '', stderr: '執行環境載入失敗。網站可能剛更新，請重新整理頁面後再試。' }))
+      this.pending.clear()
+    }
     w.onmessage = e => {
       const p = this.pending.get(e.data.id)
       if (p) { this.pending.delete(e.data.id); p.resolve(e.data) }
