@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ApiError, type HistoryRow } from '../lib/api'
+import { api, ApiError, DEMO, type HistoryRow } from '../lib/api'
 
 export default function History() {
   const [rows, setRows] = useState<HistoryRow[] | null>(null)
@@ -24,7 +24,9 @@ export default function History() {
     <section className="sheet history">
       <div className="sheet-head">
         <h1>練習紀錄</h1>
-        <p className="lede">紀錄只存在這個瀏覽器能看到的範圍。換瀏覽器或清除 Cookie 後會看不到。</p>
+        <p className="lede">{DEMO
+          ? '紀錄存在這個瀏覽器的本機儲存。換瀏覽器或清除網站資料後會看不到。'
+          : '紀錄只有這個瀏覽器看得到。換瀏覽器或清除 Cookie 後會看不到。'}</p>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {rows === null && !error && <p className="loading">載入中…</p>}

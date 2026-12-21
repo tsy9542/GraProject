@@ -13,7 +13,7 @@
   --pass: #0F8B7A;
   --alert: #B4233C;
 
-  --sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --sans: "GenSen Rounded", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   --hand: "LXGW WenKai TC", "Kaiti TC", "DFKai-SB", serif;
 
   /* 字級：以 1.25 為比例 */
@@ -403,7 +403,7 @@ ul.board { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px sol
 }
 .logo { display: grid; gap: .35rem; margin-bottom: 2rem; font-weight: 400; }
 .logo-mark {
-  font-family: var(--hand); font-weight: 700; font-size: clamp(3rem, 9vw, 4.6rem); line-height: 1;
+  font-family: var(--sans); font-weight: 700; font-size: clamp(3rem, 9vw, 4.6rem); line-height: 1;
   letter-spacing: .12em; padding-left: .12em; color: var(--ink);
 }
 .logo-sub { font-size: var(--t-sm); color: var(--ink-faint); letter-spacing: .3em; padding-left: .3em; }
