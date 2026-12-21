@@ -2,11 +2,12 @@
 // 題庫與離線評分規則和 api/app 的 Python 版一致；紀錄存在這個瀏覽器的 localStorage。
 // 讀取職缺網址需要 Rust 爬蟲，展示版會提示改用貼上或書籤帶入。
 import bank from '../../../api/app/data/questions.json'
+import coding from '../../../api/app/data/coding.json'
 import type { BoardJob, Dimension, Evaluation, HistoryRow, Interview, Item, Job, Meta, ParseRequest, Phase } from './api'
 import { ApiError, DIMENSIONS } from './api'
 
 const STORE = 'gp-demo-interviews'
-type StoredItem = Item & { keypoints: string[] }
+type StoredItem = Item & { keypoints: string[]; problem_id?: string }
 type Stored = Omit<Interview, 'items'> & { items: StoredItem[] }
 
 function load(): Record<string, Stored> {
@@ -21,7 +22,7 @@ const shuffle = <T,>(a: T[]) => a.map(v => [Math.random(), v] as const).sort((x,
 // ---------------------------------------------------------------- 技能標籤（對應 jobs.py）
 
 const aliases = bank.aliases as Record<string, string>
-const vocab = new Set([...bank.tech.flatMap(q => q.tags), ...bank.roles.flatMap(r => r.tags)].filter(t => t !== '通用'))
+const vocab = new Set([...bank.tech.flatMap(q => q.tags), ...bank.concept.flatMap(q => q.tags), ...bank.roles.flatMap(r => r.tags)].filter(t => t !== '通用'))
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function normalizeTags(values: string[]) {
@@ -65,7 +66,31 @@ function followUp(answer: string): string | null {
   return null
 }
 
+function evaluateCoding(item: StoredItem): Evaluation {
+  const code = item.answer ?? '', total = item.total ?? 0, passed = item.passed ?? 0, ratio = total ? passed / total : 0
+  const lines = code.split('\n').filter(l => l.trim())
+  const comments = lines.filter(l => /^\s*(#|\/\/|\/\*|\*)/.test(l)).length
+  const defines = /\b(def|function|class|public|static|func)\b|=>/.test(code)
+  const scores = (lines.length === 0 ? { structure: 1, relevance: 1, specificity: 1, communication: 1 } : {
+    structure: 2 + (defines ? 1 : 0) + (lines.length >= 3 && lines.length <= 80 ? 1 : 0) + (comments ? 1 : 0),
+    relevance: 1 + Math.round(4 * ratio),
+    specificity: total && passed === total ? 5 : 1 + Math.round(3 * ratio),
+    communication: 3 + (comments ? 1 : 0) + (defines ? 1 : 0),
+  }) as Record<Dimension, number>
+  for (const d of Object.keys(scores) as Dimension[]) scores[d] = clamp(scores[d])
+  const strengths: string[] = [], improve: string[] = []
+  if (total && passed === total) strengths.push(`通過全部 ${total} 筆測資，包含邊界情況。`)
+  else if (passed) strengths.push(`通過 ${passed}／${total} 筆測資，主要邏輯方向正確。`)
+  if (defines) strengths.push('有把邏輯拆成函式，結構清楚。')
+  if (total && passed < total) improve.push('還有測資沒通過，檢查空輸入、只有一個元素、負數等邊界情況。')
+  if (!comments && lines.length) improve.push('關鍵步驟加一兩行註解，面試時也要能口頭說明思路。')
+  improve.push('說明你的解法時間與空間複雜度，並想想是否有更好的做法。')
+  if (!strengths.length) strengths.push('有嘗試寫出解法，這是好的開始。')
+  return { scores, strengths: strengths.slice(0, 3), improve: improve.slice(0, 3), better: item.keypoints.length ? `解題重點：${item.keypoints.join('、')}` : '' }
+}
+
 function evaluateOne(item: StoredItem): Evaluation {
+  if (item.kind === 'coding') return evaluateCoding(item)
   const answer = [item.answer, item.followup_a].filter(Boolean).join(' ').trim()
   const len = answer.replace(/\s+/g, '').length
   const star = Object.keys(STAR).filter(k => STAR[k].some(w => answer.includes(w)))
@@ -94,6 +119,11 @@ function evaluateOne(item: StoredItem): Evaluation {
 
 // ---------------------------------------------------------------- 對外介面（與 api 相同）
 
+function problemFor(id?: string) {
+  const p = coding.problems.find(x => x.id === id)
+  return p ? { ...p, starters: coding.starters as Record<string, string> } : null
+}
+
 function publicView(iv: Stored): Interview {
   const done = iv.status === 'done'
   return {
@@ -101,7 +131,9 @@ function publicView(iv: Stored): Interview {
     items: iv.items.map(it => ({
       id: it.id, kind: it.kind, question: it.question, answered: it.answer != null,
       followup: it.followup_q && it.followup_a == null ? it.followup_q : null,
-      ...(done ? { keypoints: it.keypoints, answer: it.answer, followup_q: it.followup_q, followup_a: it.followup_a, evaluation: it.evaluation } : {}),
+      ...(it.kind === 'coding' ? { problem: problemFor(it.problem_id) } : {}),
+      ...(done ? { keypoints: it.keypoints, answer: it.answer, followup_q: it.followup_q, followup_a: it.followup_a, evaluation: it.evaluation,
+        language: it.language, passed: it.passed, total: it.total } : {}),
     })),
   }
 }
@@ -137,26 +169,52 @@ export const demoApi = {
     const hr = shuffle(bank.hr).slice(0, 3).map(q => ({ kind: 'hr' as const, question: q.q, keypoints: q.keypoints }))
     if (job.company && hr.length) hr[2] = { kind: 'hr', question: `你為什麼想加入${job.company}？你對我們有哪些了解？`, keypoints: ['對公司產品的認識', '與自身經歷的連結', '想貢獻的地方'] }
     const wanted = new Set(normalizeTags(job.tags))
-    const matched = shuffle(bank.tech).map(q => [q.tags.filter(t => wanted.has(t)).length, q] as const).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).map(x => x[1])
-    const general = shuffle(bank.tech.filter(q => q.tags.includes('通用')))
-    const tech = [...new Set([...matched, ...general])].slice(0, 3).map(q => ({ kind: 'tech' as const, question: q.q, keypoints: q.keypoints }))
+    const taken = new Set(hr.map(q => q.question))
+    const pick = (pool: { q: string; tags: string[]; keypoints: string[] }[], n: number) => {
+      const matched = shuffle(pool).map(q => [q.tags.filter(t => wanted.has(t)).length, q] as const)
+        .filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).map(x => x[1])
+      const out = []
+      for (const q of [...matched, ...shuffle(pool.filter(q => q.tags.includes('通用'))), ...shuffle(pool)]) {
+        if (out.length >= n) break
+        if (!taken.has(q.q)) { taken.add(q.q); out.push({ question: q.q, keypoints: q.keypoints }) }
+      }
+      return out
+    }
+    const concept = pick(bank.concept, 2).map(q => ({ kind: 'concept' as const, ...q }))
+    const tech = pick(bank.tech, 2).map(q => ({ kind: 'tech' as const, ...q }))
+    const problem = coding.problems[Math.floor(Math.random() * coding.problems.length)]
+    const code = [{ kind: 'coding' as const, question: problem.title, keypoints: problem.keypoints, problem_id: problem.id }]
     const id = crypto.randomUUID().slice(0, 12)
     const all = load()
     all[id] = { id, created_at: new Date().toLocaleString('sv-SE').slice(0, 16), status: 'active', mode: 'offline', job: { ...job, tags: [...wanted] },
-      items: [...hr, ...tech].map((q, i) => ({ id: i + 1, ...q, answered: false, followup: null, answer: null, followup_q: null, followup_a: null, evaluation: null })) }
+      items: [...hr, ...concept, ...tech, ...code].map((q, i) => ({ id: i + 1, ...q, answered: false, followup: null, answer: null, followup_q: null, followup_a: null, evaluation: null })) }
     save(all)
     return { id }
   },
   async interview(id: string): Promise<Interview> {
     return publicView(get(id))
   },
-  async answer(id: string, itemId: number, answer: string, phase: Phase): Promise<{ followup: string | null }> {
+  async run(): Promise<{ results: { passed: boolean; output: string }[] }> {
+    throw new ApiError('展示版只能在瀏覽器執行 Python 和 JavaScript。其他語言需要完整版並設定 JDoodle。')
+  },
+  async answer(id: string, itemId: number, answer: string, phase: Phase, result?: { language: string; passed: number; total: number }): Promise<{ followup: string | null }> {
     await wait()
     const all = load(), iv = all[id]
     if (!iv) throw new ApiError('找不到這場面試。', 404)
     if (iv.status !== 'active') throw new ApiError('這場面試已經交卷了。', 409)
     const it = iv.items.find(x => x.id === itemId)
     if (!it) throw new ApiError('找不到這一題。', 404)
+    if (it.kind === 'coding') {
+      if (it.answer == null) {
+        const max = problemFor(it.problem_id)?.tests.length ?? 0
+        it.answer = answer.slice(0, 20000)
+        it.language = result?.language ?? null
+        it.total = Math.min(result?.total ?? 0, max)
+        it.passed = Math.min(result?.passed ?? 0, it.total)
+        save(all)
+      }
+      return { followup: null }
+    }
     const text = answer.trim().slice(0, 4000)
     if (phase === 'answer' && it.answer == null) {
       it.answer = text

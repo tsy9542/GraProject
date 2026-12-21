@@ -92,10 +92,12 @@ def test_board_listing_keeps_only_https_links():
 def test_interview_picks_matching_tech_questions(client):
     interview = client.get(f"/api/interviews/{start(client, tags=['react'], company='星辰科技')}").json()
     kinds = [it["kind"] for it in interview["items"]]
-    assert kinds == ["hr"] * 3 + ["tech"] * 3
+    assert kinds == ["hr"] * 3 + ["concept"] * 2 + ["tech"] * 2 + ["coding"]
     assert "星辰科技" in interview["items"][2]["question"]
-    assert any("React" in it["question"] for it in interview["items"][3:])
-    assert len({it["question"] for it in interview["items"]}) == 6
+    assert any("React" in it["question"] for it in interview["items"][5:7])
+    problem = interview["items"][7]["problem"]
+    assert problem["tests"] and problem["examples"] and "python" in problem["starters"]
+    assert len({it["question"] for it in interview["items"]}) == 8
 
 
 def test_full_flow_with_followup_and_report(client):
@@ -110,6 +112,10 @@ def test_full_flow_with_followup_and_report(client):
     long_answer = ("當時在專題中我負責後端，我先用 SQL 分析慢查詢，接著加上索引，"
                    "結果查詢速度提升了 5 倍，也學到要先量測再優化。") * 2
     for item in items[1:]:
+        if item["kind"] == "coding":
+            client.post(f"/api/interviews/{iid}/answers", json={"item_id": item["id"], "answer": "print(1)",
+                        "language": "python", "passed": 3, "total": 99})
+            continue
         res = client.post(f"/api/interviews/{iid}/answers", json={"item_id": item["id"], "answer": long_answer})
         if res.json()["followup"]:
             client.post(f"/api/interviews/{iid}/answers",
@@ -189,7 +195,7 @@ def test_reload_resumes_from_the_database(client):
     answer(client, iid, items[1]["id"], "還好")          # 會被追問
     # 模擬重新整理：用全新的請求讀狀態，進度與待回答的追問都還在
     state = client.get(f"/api/interviews/{iid}").json()["items"]
-    assert [s["answered"] for s in state] == [True, True, False, False, False, False]
+    assert [s["answered"] for s in state] == [True, True] + [False] * 6
     assert state[0]["followup"] is None and state[1]["followup"]
 
 
@@ -264,3 +270,98 @@ def test_gemini_output_with_links_is_dropped_and_schema_is_sent():
 
 def test_board_endpoint_requires_json(client):
     assert client.post("/api/boards", data={"url": "x"}).status_code == 415
+
+
+def test_question_bank_has_three_kinds_with_keypoints():
+    from app.db import load_bank
+    bank = load_bank()
+    assert len(bank["hr"]) >= 20 and len(bank["concept"]) >= 30 and len(bank["tech"]) >= 80
+    questions = [q["q"] for k in ("hr", "concept", "tech") for q in bank[k]]
+    assert len(questions) == len(set(questions))
+    for kind in ("hr", "concept", "tech"):
+        for q in bank[kind]:
+            assert 2 <= len(q["keypoints"]) <= 5, q["q"]
+            if kind != "hr":
+                assert q["tags"], q["q"]
+
+
+def test_concept_questions_follow_job_skills(client):
+    iid = start(client, tags=["sql", "postgresql"])
+    concepts = [it["question"] for it in client.get(f"/api/interviews/{iid}").json()["items"] if it["kind"] == "concept"]
+    assert len(concepts) == 2
+    assert any(k in q for q in concepts for k in ("ACID", "正規化", "死結", "CAP", "雜湊"))
+
+
+def test_old_database_is_upgraded(tmp_path):
+    import sqlite3
+    from app.db import init_db
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE questions (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('hr', 'tech')), "
+                   "question TEXT NOT NULL UNIQUE, tags TEXT NOT NULL DEFAULT '[]', keypoints TEXT NOT NULL DEFAULT '[]')")
+    init_db(str(path))
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM questions WHERE kind = 'concept'").fetchone()[0] >= 30
+
+
+def test_coding_bank_matches_reference_solutions():
+    import importlib.util
+    from app.db import load_coding
+    spec = importlib.util.spec_from_file_location("build_coding", "app/data/build_coding.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    solved = {p["id"]: p["solve"] for p in build.PROBLEMS}
+    coding = load_coding()
+    assert len(coding["problems"]) >= 20
+    for p in coding["problems"]:
+        assert len(p["tests"]) >= 4 and p["examples"] == p["tests"][:len(p["examples"])]
+        for t in p["tests"]:
+            assert solved[p["id"]](t["input"] + "\n") == t["output"], (p["id"], t["input"])
+
+
+def test_coding_answer_stores_code_and_clamps_results(client):
+    iid = start(client)
+    coding = [it for it in client.get(f"/api/interviews/{iid}").json()["items"] if it["kind"] == "coding"][0]
+    total = len(coding["problem"]["tests"])
+    res = client.post(f"/api/interviews/{iid}/answers", json={"item_id": coding["id"], "answer": "def f():\n    return 1",
+                                                              "language": "python", "passed": 50, "total": 50})
+    assert res.json()["followup"] is None
+    client.post(f"/api/interviews/{iid}/finish", json={})
+    saved = [it for it in client.get(f"/api/interviews/{iid}").json()["items"] if it["kind"] == "coding"][0]
+    assert saved["language"] == "python" and saved["total"] == total and saved["passed"] == total
+    assert saved["evaluation"]["scores"]["relevance"] == 5
+
+
+def test_run_requires_jdoodle_configuration(client, monkeypatch):
+    monkeypatch.delenv("JDOODLE_CLIENT_ID", raising=False)
+    res = client.post("/api/run", json={"problem_id": "two-sum", "language": "java", "code": "class Main{}"})
+    assert res.status_code == 422 and "JDoodle" in res.json()["message"]
+    assert client.post("/api/run", json={"problem_id": "nope", "language": "java", "code": "x"}).status_code == 404
+
+
+def test_jdoodle_runner_compares_outputs(monkeypatch):
+    from app import runner
+    monkeypatch.setenv("JDOODLE_CLIENT_ID", "id")
+    monkeypatch.setenv("JDOODLE_CLIENT_SECRET", "secret")
+    sent = []
+
+    def fake(request):
+        body = json.loads(request.content)
+        sent.append(body)
+        return httpx.Response(200, json={"output": "0 1 \n" if body["stdin"] == "a" else "wrong", "cpuTime": "0.01"})
+    with httpx.Client(transport=httpx.MockTransport(fake)) as http:
+        results = runner.run_tests("java", "class Main{}", [{"input": "a", "output": "0 1"}, {"input": "b", "output": "x"}], client=http)
+    assert [r["passed"] for r in results] == [True, False]
+    assert sent[0]["language"] == "java" and sent[0]["clientSecret"] == "secret"
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429))) as http, \
+            pytest.raises(runner.RunError, match="次數用完"):
+        runner.run_tests("python", "print(1)", [{"input": "", "output": "1"}], client=http)
+
+
+def test_offline_coding_scores_follow_test_results():
+    bot = ai.OfflineInterviewer()
+    good = bot.evaluate_one({"kind": "coding", "answer": "def solve(a):\n    # 雜湊表\n    return a\n", "passed": 6,
+                             "total": 6, "keypoints": ["雜湊表"]})
+    bad = bot.evaluate_one({"kind": "coding", "answer": "print(0)", "passed": 1, "total": 6, "keypoints": []})
+    assert good["scores"]["relevance"] == 5 and bad["scores"]["relevance"] < 3
+    assert bot.evaluate_one({"kind": "coding", "answer": "", "passed": 0, "total": 6})["scores"]["structure"] == 1

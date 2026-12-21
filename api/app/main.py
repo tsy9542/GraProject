@@ -15,11 +15,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, jobs
-from .db import connect, init_db, load_bank
+from . import ai, jobs, runner
+from .db import connect, init_db, load_bank, load_coding
 
 OWNER_COOKIE = "gp_owner"
 MAX_ANSWER = 4000
+MAX_CODE = 20_000
+CODE_LANGUAGES = ("python", "javascript", "java", "cpp", "csharp", "go")
 
 
 class Settings:
@@ -30,7 +32,9 @@ class Settings:
         self.frontend_dist = os.environ.get("FRONTEND_DIST", str(root.parent / "frontend" / "dist"))
         self.cookie_secure = os.environ.get("COOKIE_SECURE", "").lower() in ("1", "true")
         self.hr_count = 3
-        self.tech_count = 3
+        self.concept_count = 2
+        self.tech_count = 2
+        self.coding_count = 1
 
 
 # ---------------------------------------------------------------- 資料模型
@@ -62,7 +66,17 @@ class AnswerIn(BaseModel):
     item_id: int
     # 客戶端以為自己在回答哪個階段。重送或連點時，階段對不上就不寫入，避免回答被存到錯的欄位。
     phase: Literal["answer", "followup"] = "answer"
-    answer: str = Field("", max_length=MAX_ANSWER * 2)
+    answer: str = Field("", max_length=MAX_CODE)
+    # 程式題：語言與測試結果。程式在使用者的瀏覽器執行，結果由前端回報（練習用途）。
+    language: Literal["python", "javascript", "java", "cpp", "csharp", "go"] | None = None
+    passed: int | None = Field(None, ge=0, le=100)
+    total: int | None = Field(None, ge=0, le=100)
+
+
+class RunIn(BaseModel):
+    problem_id: str = Field(..., max_length=60)
+    language: Literal["python", "javascript", "java", "cpp", "csharp", "go"]
+    code: str = Field(..., max_length=MAX_CODE)
 
 
 class CreateIn(BaseModel):
@@ -102,7 +116,31 @@ def get_interview(db, interview_id, who):
     return row
 
 
-def pick_questions(db, job, interviewer, hr_count, tech_count):
+def bank_rows(db, kind):
+    return [(r["question"], set(json.loads(r["tags"])), json.loads(r["keypoints"]))
+            for r in db.execute("SELECT question, tags, keypoints FROM questions WHERE kind = ?", (kind,))]
+
+
+def pick_by_tags(rows, wanted, count, taken):
+    """技能重疊越多越優先，同分隨機；不足時用通用題補齊，再不足就隨機抽。"""
+    matched = sorted(((len(tags & wanted) + random.random(), q, k) for q, tags, k in rows if tags & wanted),
+                     reverse=True)
+    general = [(0, q, k) for q, tags, k in rows if "通用" in tags]
+    rest = [(0, q, k) for q, tags, k in rows]
+    random.shuffle(general)
+    random.shuffle(rest)
+    out = []
+    for _, question, keypoints in matched + general + rest:
+        if len(out) >= count:
+            break
+        if question not in taken:
+            taken.add(question)
+            out.append({"question": question, "keypoints": keypoints})
+    return out
+
+
+def pick_questions(db, job, interviewer, hr_count, concept_count, tech_count, coding_count=0):
+    """人資題 → 概念題（計算機基礎）→ 技術題（職缺技能）→ 程式題（手寫程式）。"""
     hr_pool = [dict(r) for r in db.execute("SELECT question, keypoints FROM questions WHERE kind = 'hr'")]
     hr = [{"kind": "hr", "question": q["question"], "keypoints": json.loads(q["keypoints"])}
           for q in random.sample(hr_pool, min(hr_count, len(hr_pool)))]
@@ -110,30 +148,38 @@ def pick_questions(db, job, interviewer, hr_count, tech_count):
         hr[-1] = {"kind": "hr", "question": f"你為什麼想加入{job['company']}？你對我們有哪些了解？",
                   "keypoints": ["對公司產品的認識", "與自身經歷的連結", "想貢獻的地方"]}
 
+    wanted = {t.lower() for t in job.get("tags") or []}
+    taken = {q["question"] for q in hr}
+    concept = [{"kind": "concept", **q} for q in pick_by_tags(bank_rows(db, "concept"), wanted, concept_count, taken)]
+
     tech = [{"kind": "tech", **q} for q in (interviewer.tailor_questions(job, tech_count) or [])]
-    if len(tech) < tech_count:
-        wanted = {t.lower() for t in job.get("tags") or []}
-        bank = [(r["question"], set(json.loads(r["tags"])), json.loads(r["keypoints"]))
-                for r in db.execute("SELECT question, tags, keypoints FROM questions WHERE kind = 'tech'")]
-        matched = sorted(((len(tags & wanted) + random.random(), q, k) for q, tags, k in bank if tags & wanted),
-                         reverse=True)
-        general = [(0, q, k) for q, tags, k in bank if "通用" in tags]
-        random.shuffle(general)
-        for _, question, keypoints in matched + general:
-            if len(tech) >= tech_count:
-                break
-            if all(question != t["question"] for t in tech):
-                tech.append({"kind": "tech", "question": question, "keypoints": keypoints})
-    return hr + tech
+    taken |= {q["question"] for q in tech}
+    tech += [{"kind": "tech", **q} for q in pick_by_tags(bank_rows(db, "tech"), wanted, tech_count - len(tech), taken)]
+    problems = load_coding()["problems"]
+    coding = [{"kind": "coding", "question": p["title"], "keypoints": p["keypoints"], "problem_id": p["id"]}
+              for p in random.sample(problems, min(coding_count, len(problems)))]
+    return hr + concept + tech + coding
+
+
+def public_problem(problem_id):
+    coding = load_coding()
+    p = coding["by_id"].get(problem_id)
+    if not p:
+        return None
+    return {k: p[k] for k in ("id", "title", "difficulty", "tags", "description", "input_format", "output_format",
+                              "examples", "tests")} | {"starters": coding["starters"]}
 
 
 def public_item(item, with_eval=False):
     out = {"id": item["id"], "kind": item["kind"], "question": item["question"],
            "answered": item["answer"] is not None,
            "followup": item["followup_q"] if item["followup_q"] and item["followup_a"] is None else None}
+    if item["kind"] == "coding":
+        out["problem"] = public_problem(item.get("problem_id"))
     if with_eval:
         out.update(keypoints=item["keypoints"], answer=item["answer"], followup_q=item["followup_q"],
-                   followup_a=item["followup_a"], evaluation=item["evaluation"])
+                   followup_a=item["followup_a"], evaluation=item["evaluation"],
+                   language=item.get("language"), passed=item.get("passed"), total=item.get("total"))
     return out
 
 
@@ -171,7 +217,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/meta")
     def meta(interviewer=Depends(interviewer_for_request)):
-        return {"mode": interviewer.name, "roles": load_bank()["roles"], "dimensions": ai.DIMENSIONS}
+        return {"mode": interviewer.name, "roles": load_bank()["roles"], "dimensions": ai.DIMENSIONS,
+                "jdoodle": runner.configured()}
+
+    @app.post("/api/run", dependencies=deps)
+    def run_code(body: RunIn):
+        problem = load_coding()["by_id"].get(body.problem_id)
+        if problem is None:
+            raise HTTPException(404, "找不到這道程式題。")
+        try:
+            return {"results": runner.run_tests(body.language, body.code, problem["tests"])}
+        except runner.RunError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @app.post("/api/jobs/parse", dependencies=deps)
     def parse_job(body: ParseIn):
@@ -203,14 +260,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tags=jobs.normalize_tags(data.tags), source=data.source,
             url=data.url if data.url.startswith(("https://", "http://")) else "",
         ).to_dict()
-        questions = pick_questions(db, job, interviewer, settings.hr_count, settings.tech_count)
+        questions = pick_questions(db, job, interviewer, settings.hr_count, settings.concept_count,
+                                   settings.tech_count, settings.coding_count)
         interview_id = secrets.token_urlsafe(9)
         db.execute("INSERT INTO interviews (id, owner, job, mode) VALUES (?, ?, ?, ?)",
                    (interview_id, who, json.dumps(job, ensure_ascii=False), interviewer.name))
         db.executemany(
-            "INSERT INTO items (interview_id, position, kind, question, keypoints) VALUES (?, ?, ?, ?, ?)",
-            [(interview_id, i, q["kind"], q["question"], json.dumps(q["keypoints"], ensure_ascii=False))
-             for i, q in enumerate(questions)],
+            "INSERT INTO items (interview_id, position, kind, question, keypoints, problem_id) VALUES (?, ?, ?, ?, ?, ?)",
+            [(interview_id, i, q["kind"], q["question"], json.dumps(q["keypoints"], ensure_ascii=False),
+              q.get("problem_id")) for i, q in enumerate(questions)],
         )
         return {"id": interview_id}
 
@@ -241,6 +299,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           (body.item_id, interview_id)).fetchone()
         if item is None:
             raise HTTPException(404, "找不到這一題。")
+        if item["kind"] == "coding":
+            if item["answer"] is not None:
+                return {"followup": None, "duplicate": True}
+            problem = load_coding()["by_id"].get(item["problem_id"]) or {"tests": []}
+            total = min(body.total or 0, len(problem["tests"]))
+            passed = min(body.passed or 0, total)
+            db.execute("UPDATE items SET answer = ?, language = ?, passed = ?, total = ? WHERE id = ? AND answer IS NULL",
+                       (body.answer[:MAX_CODE], body.language, passed, total, item["id"]))
+            return {"followup": None}
         text = body.answer.strip()[:MAX_ANSWER]
         # 條件式更新：只有欄位還是空的才寫入，同一份回答重送也只會存一次
         if body.phase == "answer":

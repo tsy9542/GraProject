@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Avatar from '../components/Avatar'
-import { api, ApiError, type Interview } from '../lib/api'
+import type { Language } from '../lib/coding/runner'
+import { api, ApiError, KIND_LABEL, type Interview } from '../lib/api'
 import { useDictation, useSpeaker } from '../lib/speech'
+
+// 程式編輯器較大，只有輪到程式題時才載入
+const CodingPanel = lazy(() => import('../components/CodingPanel'))
 
 const VOICE_KEY = 'gp-voice'
 
@@ -35,10 +39,13 @@ export default function Room() {
   const [error, setError] = useState('')
   const [seconds, setSeconds] = useState(0)
   const [voiceOn, setVoiceOn] = useState(readVoicePref)
+  const [jdoodle, setJdoodle] = useState(false)
   const speaker = useSpeaker()
   const base = useRef('')
   const box = useRef<HTMLTextAreaElement>(null)
   const dictation = useDictation((text) => setAnswer((base.current ? base.current + ' ' : '') + text))
+
+  useEffect(() => { api.meta().then(m => setJdoodle(!!m.jdoodle)).catch(() => {}) }, [])
 
   useEffect(() => {
     api.interview(id).then(data => {
@@ -52,7 +59,8 @@ export default function Room() {
 
   const index = interview ? interview.items.findIndex(it => !it.answered || it.followup) : -1
   const current = index >= 0 ? interview!.items[index] : null
-  const prompt = current ? (current.followup ?? current.question) : ''
+  const coding = current?.kind === 'coding' && current.problem ? current.problem : null
+  const prompt = current ? (coding ? `程式題：${coding.title}。請閱讀題目後寫出解法。` : current.followup ?? current.question) : ''
   const phase = current?.followup ? 'followup' : 'answer'
   const key = current ? draftKey(id, current.id, phase) : ''
 
@@ -119,14 +127,14 @@ export default function Room() {
     dictation.start()
   }
 
-  async function send(text: string) {
+  async function send(text: string, codingResult?: { language: Language; passed: number; total: number }) {
     if (!interview || !current) return
     dictation.stop()
     speaker.stop()
     setSending(true)
     setError('')
     try {
-      const { followup } = await api.answer(id, current.id, text, phase)
+      const { followup } = await api.answer(id, current.id, text, phase, codingResult)
       writeDraft(key, '')
       const items = interview.items.map(it => it.id !== current.id ? it
         : phase === 'followup' ? { ...it, followup: null } : { ...it, answered: true, followup })
@@ -152,7 +160,7 @@ export default function Room() {
   const job = interview.job
 
   return (
-    <div className="room">
+    <div className={`room${coding ? ' coding-mode' : ''}`}>
       <aside className="interviewer" aria-label="面試官">
         <Avatar mouth={speaker.mouth} listening={dictation.listening} />
         <p className="iv-name">面試官</p>
@@ -171,7 +179,7 @@ export default function Room() {
         <ol className="progress" aria-label={`面試進度，第 ${Math.min(index + 1, total)} 題，共 ${total} 題`}>
           {interview.items.map((it, i) => (
             <li key={it.id} className={i < index || index === -1 ? 'done' : i === index ? 'now' : ''} aria-current={i === index ? 'step' : undefined}>
-              <span className="sr-only">{it.kind === 'hr' ? '人資題' : '技術題'} {i + 1}</span>
+              <span className="sr-only">{KIND_LABEL[it.kind]} {i + 1}</span>
             </li>
           ))}
         </ol>
@@ -179,7 +187,7 @@ export default function Room() {
         {!started ? (
           <div className="ready">
             <h1>準備好就開始吧</h1>
-            <p>共 {total} 題：先三題人資題，再三題技術題。每題建議回答一到兩分鐘，回答太簡短時面試官會追問。</p>
+            <p>共 {total} 題：依序是人資題、概念題、技術題，最後一題是手寫程式題。每題建議回答一到兩分鐘，回答太簡短時面試官會追問。</p>
             <p className="hint">按下開始後，面試官會念出題目。用說的回答需要允許瀏覽器使用麥克風。</p>
             <button className="btn primary" type="button" onClick={() => setStarted(true)}>開始面試</button>
           </div>
@@ -189,10 +197,22 @@ export default function Room() {
             <p>面試官正在填寫評核表…</p>
             {error && <><p className="error" role="alert">{error}</p><button className="btn primary" onClick={() => { setError(''); finish() }}>重新評分</button></>}
           </div>
+        ) : coding ? (
+          <>
+            <Suspense fallback={<p className="loading">載入程式編輯器…</p>}>
+              <CodingPanel key={current.id} problem={coding} interviewId={id} itemId={current.id} jdoodle={jdoodle} sending={sending}
+                onSubmit={(code, language, passed, total) => send(code, { language, passed, total })} />
+            </Suspense>
+            <div className="answer-bar">
+              <span className="spacer" />
+              <button className="btn quiet" type="button" disabled={sending} onClick={() => send('', { language: 'python', passed: 0, total: coding.tests.length })}>略過這題</button>
+            </div>
+            {error && <p className="error" role="alert">{error}</p>}
+          </>
         ) : (
           <>
             <div className="bubble" aria-live="polite">
-              <p className="q-kind">第 {index + 1} 題・{current.kind === 'hr' ? '人資題' : '技術題'}{current.followup && '・追問'}</p>
+              <p className="q-kind">第 {index + 1} 題・{KIND_LABEL[current.kind]}{current.followup && '・追問'}</p>
               {current.followup ? (
                 <>
                   <p className="q-prev">原題：{current.question}</p>

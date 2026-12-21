@@ -6,6 +6,8 @@ services:
       CRAWLER_URL: http://crawler:8081
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
+      JDOODLE_CLIENT_ID: ${JDOODLE_CLIENT_ID:-}
+      JDOODLE_CLIENT_SECRET: ${JDOODLE_CLIENT_SECRET:-}
     volumes: ["interview-data:/data"]
     depends_on: [crawler]
   crawler:
