@@ -2,10 +2,25 @@ import { demoApi } from './demo'
 // 與 FastAPI 溝通的型別與函式。所有錯誤都轉成可以直接顯示的中文訊息。
 
 export type Mode = 'gemini' | 'offline'
+export type Kind = 'hr' | 'concept' | 'tech' | 'coding'
+export const KIND_LABEL: Record<Kind, string> = { hr: '人資題', concept: '概念題', tech: '技術題', coding: '程式題' }
 export type Dimension = 'structure' | 'relevance' | 'specificity' | 'communication'
 
 export interface Role { id: string; title: string; tags: string[]; summary: string }
-export interface Meta { mode: Mode; roles: Role[]; dimensions: Record<Dimension, string> }
+export interface Meta { mode: Mode; roles: Role[]; dimensions: Record<Dimension, string>; jdoodle?: boolean }
+
+export interface Problem {
+  id: string
+  title: string
+  difficulty: string
+  tags: string[]
+  description: string
+  input_format: string
+  output_format: string
+  examples: { input: string; output: string }[]
+  tests: { input: string; output: string }[]
+  starters: Record<string, string>
+}
 
 export interface Job {
   title: string
@@ -26,7 +41,7 @@ export interface Evaluation {
 
 export interface Item {
   id: number
-  kind: 'hr' | 'tech'
+  kind: Kind
   question: string
   answered: boolean
   followup: string | null
@@ -35,6 +50,10 @@ export interface Item {
   followup_q?: string | null
   followup_a?: string | null
   evaluation?: Evaluation | null
+  problem?: Problem | null
+  language?: string | null
+  passed?: number | null
+  total?: number | null
 }
 
 export interface Interview {
@@ -101,8 +120,10 @@ const realApi = {
   createInterview: (job: Job) => post<{ id: string }>('/interviews', { job }),
   interview: (id: string) => request<Interview>(`/interviews/${encodeURIComponent(id)}`),
   board: (url: string) => post<{ jobs: BoardJob[] }>('/boards', { url }),
-  answer: (id: string, itemId: number, answer: string, phase: Phase) =>
-    post<{ followup: string | null }>(`/interviews/${encodeURIComponent(id)}/answers`, { item_id: itemId, answer, phase }),
+  answer: (id: string, itemId: number, answer: string, phase: Phase, coding?: { language: string; passed: number; total: number }) =>
+    post<{ followup: string | null }>(`/interviews/${encodeURIComponent(id)}/answers`, { item_id: itemId, answer, phase, ...coding }),
+  run: (problemId: string, language: string, code: string) =>
+    post<{ results: { passed: boolean; output: string }[] }>('/run', { problem_id: problemId, language, code }),
   finish: (id: string) => post<{ id: string; status: string }>(`/interviews/${encodeURIComponent(id)}/finish`, {}),
   history: () => request<HistoryRow[]>('/interviews'),
   remove: (id: string) =>

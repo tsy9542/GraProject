@@ -180,7 +180,7 @@ textarea:focus, .chips:focus-within { outline: none; border-color: var(--pen); b
 .form-foot .hint { margin-right: auto; max-width: 30em; }
 
 /* 公司職缺列表與書籤小工具 */
-.board ul { list-style: none; margin: .5rem 0 0; padding: 0; border-top: 1px solid var(--rule-soft); max-height: 22rem; overflow: auto; }
+ul.board { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px solid var(--rule-soft); max-height: 22rem; overflow: auto; }
 .board li button {
   width: 100%; display: flex; justify-content: space-between; gap: 1rem; text-align: left; font: inherit; color: var(--ink);
   background: none; border: 0; border-bottom: 1px solid var(--rule-soft); padding: .7rem .25rem; cursor: pointer;
@@ -393,3 +393,101 @@ textarea:focus, .chips:focus-within { outline: none; border-color: var(--pen); b
   .review > li { break-inside: avoid; }
   .stamp { animation: none; }
 }
+
+/* ---------------------------------------------------------------- 首頁：像搜尋引擎一樣只留名稱與輸入框 */
+
+.topbar.bare .brand { visibility: hidden; }
+.home {
+  min-height: calc(100vh - 140px); display: flex; flex-direction: column; align-items: center;
+  padding-top: clamp(3rem, 16vh, 9rem); text-align: center;
+}
+.logo { display: grid; gap: .35rem; margin-bottom: 2rem; font-weight: 400; }
+.logo-mark {
+  font-family: var(--hand); font-weight: 700; font-size: clamp(3rem, 9vw, 4.6rem); line-height: 1;
+  letter-spacing: .12em; padding-left: .12em; color: var(--ink);
+}
+.logo-sub { font-size: var(--t-sm); color: var(--ink-faint); letter-spacing: .3em; padding-left: .3em; }
+.search {
+  position: relative; width: min(640px, 100%); background: var(--sheet); border: 1px solid var(--rule);
+  border-radius: 28px; transition: box-shadow .15s, border-color .15s;
+}
+.search:hover, .search:focus-within { box-shadow: 0 1px 8px rgba(27, 42, 74, .16); border-color: transparent; }
+.search textarea {
+  display: block; width: 100%; border: 0; background: none; resize: none; box-shadow: none;
+  padding: .85rem 1.5rem .85rem 3.1rem; font-size: 1.05rem; line-height: 1.6; max-height: 320px;
+}
+.search textarea:focus { box-shadow: none; outline: none; }
+.search-icon {
+  position: absolute; left: 1.15rem; top: 1.05rem; width: 20px; height: 20px; fill: none;
+  stroke: var(--ink-faint); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round;
+}
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-top: 1.75rem; }
+.btn.soft { background: #F1F4F8; color: var(--ink); border-color: #F1F4F8; font-size: var(--t-sm); padding: .65rem 1.1rem; }
+.btn.soft:hover:not(:disabled) { border-color: var(--rule); box-shadow: 0 1px 2px rgba(27, 42, 74, .1); }
+.error.center { max-width: 560px; margin-top: 1rem; }
+.more { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.5rem; margin-top: 1.5rem; }
+.more button { border: 0; background: none; font: inherit; font-size: var(--t-sm); color: var(--pen-deep); cursor: pointer; padding: .2rem 0; }
+.more button[aria-expanded="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.panel {
+  width: min(640px, 100%); margin-top: 1.25rem; text-align: left; font-size: var(--t-sm); color: var(--ink-soft);
+  background: var(--sheet); border: 1px solid var(--rule-soft); border-radius: 12px; padding: 1.1rem 1.25rem;
+}
+.panel ol { margin: .6rem 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
+.roles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .5rem; padding: .75rem; }
+.role-chip {
+  display: grid; gap: .1rem; text-align: left; font: inherit; color: var(--ink); background: none;
+  border: 1px solid transparent; border-radius: 8px; padding: .6rem .75rem; cursor: pointer;
+}
+.role-chip:hover:not(:disabled) { background: #F4F7FE; border-color: var(--rule-soft); }
+.board-form label { display: block; margin-bottom: .4rem; }
+.board-row { display: flex; gap: .5rem; }
+.board-row input { flex: 1; font: inherit; padding: .55rem .75rem; border: 1px solid var(--rule); border-radius: var(--radius-ctrl); color: var(--ink); }
+.home-foot {
+  margin-top: auto; padding-top: 3rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem;
+  font-size: var(--t-sm); color: var(--ink-faint);
+}
+.home-foot a { color: var(--ink-soft); text-decoration: none; }
+.home-foot a:hover { text-decoration: underline; }
+
+/* ---------------------------------------------------------------- 程式題 */
+
+.room.coding-mode { grid-template-columns: 1fr; }
+.room.coding-mode .interviewer { position: static; grid-template-columns: 64px auto auto; justify-content: start; align-items: center; text-align: left; column-gap: 1rem; }
+.room.coding-mode .interviewer .avatar { max-width: 64px; grid-row: span 2; }
+.room.coding-mode .voice-controls, .room.coding-mode .voice-note { display: none; }
+.coding { display: grid; grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr); gap: 1.75rem; align-items: start; }
+.problem { display: grid; gap: .75rem; }
+.problem .q-text { font-size: var(--t-lg); }
+.problem-desc { color: var(--ink); }
+.io { margin: 0; display: grid; grid-template-columns: 3em 1fr; gap: .35rem .5rem; font-size: var(--t-sm); }
+.io dt { color: var(--ink-faint); font-weight: 500; }
+.io dd { margin: 0; white-space: pre-line; color: var(--ink-soft); }
+.example-title { font-size: var(--t-sm); font-weight: 500; color: var(--ink-soft); }
+.example-io, .diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .5rem; margin-top: .3rem; }
+.example pre, .diff pre, .code-view {
+  margin: 0; padding: .55rem .7rem; background: #F4F6FA; border-radius: 4px; font-size: 13px; line-height: 1.5;
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; white-space: pre-wrap; word-break: break-all;
+}
+.example pre[aria-label]::before, .diff pre[aria-label]::before {
+  content: attr(aria-label); display: block; font-family: var(--sans); font-size: 11px; color: var(--ink-faint); margin-bottom: .2rem;
+}
+.ide { display: grid; gap: .6rem; min-width: 0; }
+.code-editor { min-width: 0; }
+.code-editor .cm-editor { max-width: 100%; }
+.ide-bar { display: flex; align-items: center; gap: .75rem; }
+.ide-bar select { font: inherit; font-size: var(--t-sm); padding: .35rem .5rem; border: 1px solid var(--rule); border-radius: var(--radius-ctrl); background: var(--sheet); color: var(--ink); }
+.ide-hint { font-size: var(--t-sm); color: var(--ink-faint); }
+.ide-bar .spacer { flex: 1; }
+.results { border-top: 1px solid var(--rule-soft); padding-top: .6rem; }
+.results-sum { font-weight: 700; font-size: var(--t-sm); }
+.results-sum.ok { color: var(--pass); }
+.results-sum.bad { color: var(--alert); }
+.results ol { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .4rem; counter-reset: t; }
+.results li { counter-increment: t; font-size: var(--t-sm); }
+.results li .mark::before { content: "測資 " counter(t) "："; color: var(--ink-faint); }
+.results li.ok .mark { color: var(--pass); }
+.results li.bad .mark { color: var(--alert); font-weight: 500; }
+.diff pre.err { grid-column: 1 / -1; background: #FDF1F3; color: var(--alert); }
+.code-view { margin-top: .5rem; max-height: 360px; overflow: auto; }
+@media (max-width: 900px) { .coding { grid-template-columns: 1fr; } }
+.roles-grid { align-items: start; }

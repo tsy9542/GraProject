@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, ApiError, DIMENSIONS, type Dimension, type Interview } from '../lib/api'
+import { api, ApiError, DIMENSIONS, KIND_LABEL, type Dimension, type Interview } from '../lib/api'
 
 const DIMS = Object.keys(DIMENSIONS) as Dimension[]
 
@@ -103,14 +103,14 @@ export default function Report() {
                 <div className="review-q">
                   <span className="review-no">{i + 1}</span>
                   <div>
-                    <p className="q-kind">{it.kind === 'hr' ? '人資題' : '技術題'}</p>
+                    <p className="q-kind">{KIND_LABEL[it.kind]}</p>
                     <h3>{it.question}</h3>
                   </div>
                 </div>
 
                 <details className="said">
-                  <summary>{it.answer ? '你的回答' : '這題略過了'}</summary>
-                  {it.answer && <p>{it.answer}</p>}
+                  <summary>{it.answer ? (it.kind === 'coding' ? `你的程式碼（${it.language ?? ''}，測資通過 ${it.passed ?? 0}／${it.total ?? 0}）` : '你的回答') : '這題略過了'}</summary>
+                  {it.answer && (it.kind === 'coding' ? <pre className="code-view">{it.answer}</pre> : <p>{it.answer}</p>)}
                   {it.followup_q && <><p className="said-follow">追問：{it.followup_q}</p><p>{it.followup_a || '（沒有回答）'}</p></>}
                 </details>
 

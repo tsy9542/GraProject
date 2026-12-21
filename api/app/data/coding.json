@@ -1,0 +1,1110 @@
+{
+ "starters": {
+  "python": "import sys\n\n\ndef main():\n    lines = sys.stdin.read().split(\"\\n\")\n    # 在這裡寫你的解法，用 print() 輸出答案\n\n\nmain()\n",
+  "javascript": "// 用 readLines() 取得所有輸入行，用 console.log() 輸出答案\nconst lines = readLines()\n\n",
+  "java": "import java.util.*;\nimport java.io.*;\n\npublic class Main {\n    public static void main(String[] args) throws IOException {\n        BufferedReader in = new BufferedReader(new InputStreamReader(System.in));\n        // 在這裡寫你的解法\n    }\n}\n",
+  "cpp": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    // 在這裡寫你的解法\n    return 0;\n}\n"
+ },
+ "problems": [
+  {
+   "id": "two-sum",
+   "title": "兩數之和",
+   "difficulty": "簡單",
+   "tags": [
+    "陣列",
+    "雜湊表"
+   ],
+   "description": "給一個整數陣列和目標值，找出兩個相加等於目標值的數字，輸出它們的索引（從 0 開始，小的在前）。保證恰好有一組解，同一個元素不能用兩次。",
+   "input_format": "第一行：以空白分隔的整數陣列\n第二行：目標值",
+   "output_format": "兩個索引，以空白分隔",
+   "keypoints": [
+    "用雜湊表記錄看過的數字",
+    "時間 O(n)",
+    "處理重複數字"
+   ],
+   "examples": [
+    {
+     "input": "2 7 11 15\n9",
+     "output": "0 1"
+    },
+    {
+     "input": "3 2 4\n6",
+     "output": "1 2"
+    }
+   ],
+   "tests": [
+    {
+     "input": "2 7 11 15\n9",
+     "output": "0 1"
+    },
+    {
+     "input": "3 2 4\n6",
+     "output": "1 2"
+    },
+    {
+     "input": "3 3\n6",
+     "output": "0 1"
+    },
+    {
+     "input": "-1 -2 -3 -4 -5\n-8",
+     "output": "2 4"
+    },
+    {
+     "input": "0 4 3 0\n0",
+     "output": "0 3"
+    },
+    {
+     "input": "1 5 9 13 2\n15",
+     "output": "3 4"
+    }
+   ]
+  },
+  {
+   "id": "valid-parentheses",
+   "title": "有效的括號",
+   "difficulty": "簡單",
+   "tags": [
+    "堆疊",
+    "字串"
+   ],
+   "description": "給一個只包含 ()[]{} 的字串，判斷括號是否正確配對與巢狀。空字串視為有效。",
+   "input_format": "一行字串（可能是空行）",
+   "output_format": "true 或 false",
+   "keypoints": [
+    "用堆疊配對",
+    "結束時堆疊要是空的",
+    "提早遇到右括號"
+   ],
+   "examples": [
+    {
+     "input": "()[]{}",
+     "output": "true"
+    },
+    {
+     "input": "(]",
+     "output": "false"
+    }
+   ],
+   "tests": [
+    {
+     "input": "()[]{}",
+     "output": "true"
+    },
+    {
+     "input": "(]",
+     "output": "false"
+    },
+    {
+     "input": "([)]",
+     "output": "false"
+    },
+    {
+     "input": "{[]}",
+     "output": "true"
+    },
+    {
+     "input": "",
+     "output": "true"
+    },
+    {
+     "input": "((",
+     "output": "false"
+    },
+    {
+     "input": "]",
+     "output": "false"
+    }
+   ]
+  },
+  {
+   "id": "reverse-words",
+   "title": "反轉單字順序",
+   "difficulty": "簡單",
+   "tags": [
+    "字串"
+   ],
+   "description": "把句子裡的單字順序反過來。單字之間可能有多個空白，輸出時只用一個空白分隔，前後不留空白。",
+   "input_format": "一行英文句子",
+   "output_format": "反轉後的句子",
+   "keypoints": [
+    "切割時忽略多餘空白",
+    "反轉後以單一空白連接"
+   ],
+   "examples": [
+    {
+     "input": "the sky is blue",
+     "output": "blue is sky the"
+    },
+    {
+     "input": "  hello world  ",
+     "output": "world hello"
+    }
+   ],
+   "tests": [
+    {
+     "input": "the sky is blue",
+     "output": "blue is sky the"
+    },
+    {
+     "input": "  hello world  ",
+     "output": "world hello"
+    },
+    {
+     "input": "a good   example",
+     "output": "example good a"
+    },
+    {
+     "input": "single",
+     "output": "single"
+    }
+   ]
+  },
+  {
+   "id": "valid-palindrome",
+   "title": "迴文判斷",
+   "difficulty": "簡單",
+   "tags": [
+    "字串",
+    "雙指標"
+   ],
+   "description": "只考慮英文字母和數字並忽略大小寫，判斷字串是不是迴文。",
+   "input_format": "一行字串",
+   "output_format": "true 或 false",
+   "keypoints": [
+    "過濾非英數字元",
+    "雙指標或反轉比較",
+    "大小寫"
+   ],
+   "examples": [
+    {
+     "input": "A man, a plan, a canal: Panama",
+     "output": "true"
+    },
+    {
+     "input": "race a car",
+     "output": "false"
+    }
+   ],
+   "tests": [
+    {
+     "input": "A man, a plan, a canal: Panama",
+     "output": "true"
+    },
+    {
+     "input": "race a car",
+     "output": "false"
+    },
+    {
+     "input": " ",
+     "output": "true"
+    },
+    {
+     "input": "0P",
+     "output": "false"
+    },
+    {
+     "input": "Was it a car or a cat I saw?",
+     "output": "true"
+    }
+   ]
+  },
+  {
+   "id": "max-subarray",
+   "title": "最大子陣列和",
+   "difficulty": "中等",
+   "tags": [
+    "陣列",
+    "動態規劃"
+   ],
+   "description": "找出陣列中總和最大的連續子陣列（至少包含一個元素），輸出最大總和。",
+   "input_format": "一行以空白分隔的整數",
+   "output_format": "最大總和",
+   "keypoints": [
+    "Kadane 演算法",
+    "時間 O(n)",
+    "全部為負數的情況"
+   ],
+   "examples": [
+    {
+     "input": "-2 1 -3 4 -1 2 1 -5 4",
+     "output": "6"
+    },
+    {
+     "input": "1",
+     "output": "1"
+    }
+   ],
+   "tests": [
+    {
+     "input": "-2 1 -3 4 -1 2 1 -5 4",
+     "output": "6"
+    },
+    {
+     "input": "1",
+     "output": "1"
+    },
+    {
+     "input": "5 4 -1 7 8",
+     "output": "23"
+    },
+    {
+     "input": "-3 -2 -5",
+     "output": "-2"
+    },
+    {
+     "input": "0 0 0",
+     "output": "0"
+    },
+    {
+     "input": "2 -1 2 -1 2",
+     "output": "4"
+    }
+   ]
+  },
+  {
+   "id": "merge-intervals",
+   "title": "合併區間",
+   "difficulty": "中等",
+   "tags": [
+    "排序",
+    "陣列"
+   ],
+   "description": "給多個閉區間，合併所有重疊（含端點相接）的區間，依起點由小到大輸出。",
+   "input_format": "第一行：區間數量 n\n接下來 n 行：每行兩個整數 start end",
+   "output_format": "每行一個合併後的區間：start end",
+   "keypoints": [
+    "先依起點排序",
+    "比較目前區間的結尾",
+    "時間 O(n log n)"
+   ],
+   "examples": [
+    {
+     "input": "4\n1 3\n2 6\n8 10\n15 18",
+     "output": "1 6\n8 10\n15 18"
+    },
+    {
+     "input": "2\n1 4\n4 5",
+     "output": "1 5"
+    }
+   ],
+   "tests": [
+    {
+     "input": "4\n1 3\n2 6\n8 10\n15 18",
+     "output": "1 6\n8 10\n15 18"
+    },
+    {
+     "input": "2\n1 4\n4 5",
+     "output": "1 5"
+    },
+    {
+     "input": "1\n5 7",
+     "output": "5 7"
+    },
+    {
+     "input": "3\n1 4\n0 4\n2 3",
+     "output": "0 4"
+    },
+    {
+     "input": "3\n6 8\n1 9\n2 4",
+     "output": "1 9"
+    }
+   ]
+  },
+  {
+   "id": "binary-search",
+   "title": "二分搜尋",
+   "difficulty": "簡單",
+   "tags": [
+    "二分搜尋"
+   ],
+   "description": "在遞增排序、元素不重複的陣列中找目標值，找到輸出索引，找不到輸出 -1。請用 O(log n) 的方法。",
+   "input_format": "第一行：遞增排序的整數陣列\n第二行：目標值",
+   "output_format": "索引或 -1",
+   "keypoints": [
+    "左右邊界更新",
+    "避免無窮迴圈",
+    "時間 O(log n)"
+   ],
+   "examples": [
+    {
+     "input": "-1 0 3 5 9 12\n9",
+     "output": "4"
+    },
+    {
+     "input": "-1 0 3 5 9 12\n2",
+     "output": "-1"
+    }
+   ],
+   "tests": [
+    {
+     "input": "-1 0 3 5 9 12\n9",
+     "output": "4"
+    },
+    {
+     "input": "-1 0 3 5 9 12\n2",
+     "output": "-1"
+    },
+    {
+     "input": "5\n5",
+     "output": "0"
+    },
+    {
+     "input": "5\n-5",
+     "output": "-1"
+    },
+    {
+     "input": "1 3 5 7 9 11 13\n1",
+     "output": "0"
+    },
+    {
+     "input": "1 3 5 7 9 11 13\n13",
+     "output": "6"
+    }
+   ]
+  },
+  {
+   "id": "climbing-stairs",
+   "title": "爬樓梯",
+   "difficulty": "簡單",
+   "tags": [
+    "動態規劃"
+   ],
+   "description": "每次可以爬 1 階或 2 階，爬到第 n 階（1 ≤ n ≤ 90）共有幾種不同的方法？",
+   "input_format": "一個整數 n",
+   "output_format": "方法數",
+   "keypoints": [
+    "遞推關係 f(n)=f(n-1)+f(n-2)",
+    "避免重複計算",
+    "大數不溢位"
+   ],
+   "examples": [
+    {
+     "input": "2",
+     "output": "2"
+    },
+    {
+     "input": "3",
+     "output": "3"
+    }
+   ],
+   "tests": [
+    {
+     "input": "2",
+     "output": "2"
+    },
+    {
+     "input": "3",
+     "output": "3"
+    },
+    {
+     "input": "1",
+     "output": "1"
+    },
+    {
+     "input": "10",
+     "output": "89"
+    },
+    {
+     "input": "45",
+     "output": "1836311903"
+    },
+    {
+     "input": "90",
+     "output": "4660046610375530309"
+    }
+   ]
+  },
+  {
+   "id": "stock-profit",
+   "title": "買賣股票的最佳時機",
+   "difficulty": "簡單",
+   "tags": [
+    "陣列",
+    "貪婪"
+   ],
+   "description": "給每天的股價，只能買一次再賣一次（必須先買後賣），輸出最大利潤；無法獲利時輸出 0。",
+   "input_format": "一行以空白分隔的每日股價",
+   "output_format": "最大利潤",
+   "keypoints": [
+    "記錄目前最低價",
+    "一次走訪",
+    "沒有利潤時回傳 0"
+   ],
+   "examples": [
+    {
+     "input": "7 1 5 3 6 4",
+     "output": "5"
+    },
+    {
+     "input": "7 6 4 3 1",
+     "output": "0"
+    }
+   ],
+   "tests": [
+    {
+     "input": "7 1 5 3 6 4",
+     "output": "5"
+    },
+    {
+     "input": "7 6 4 3 1",
+     "output": "0"
+    },
+    {
+     "input": "1 2",
+     "output": "1"
+    },
+    {
+     "input": "2 4 1",
+     "output": "2"
+    },
+    {
+     "input": "3 3 5 0 0 3 1 4",
+     "output": "4"
+    }
+   ]
+  },
+  {
+   "id": "valid-anagram",
+   "title": "有效的字母異位詞",
+   "difficulty": "簡單",
+   "tags": [
+    "雜湊表",
+    "字串"
+   ],
+   "description": "判斷第二個字串是否是第一個字串重新排列字母而成。",
+   "input_format": "第一行：字串 s\n第二行：字串 t",
+   "output_format": "true 或 false",
+   "keypoints": [
+    "計算字元次數",
+    "長度不同直接不成立",
+    "時間 O(n)"
+   ],
+   "examples": [
+    {
+     "input": "anagram\nnagaram",
+     "output": "true"
+    },
+    {
+     "input": "rat\ncar",
+     "output": "false"
+    }
+   ],
+   "tests": [
+    {
+     "input": "anagram\nnagaram",
+     "output": "true"
+    },
+    {
+     "input": "rat\ncar",
+     "output": "false"
+    },
+    {
+     "input": "a\nab",
+     "output": "false"
+    },
+    {
+     "input": "listen\nsilent",
+     "output": "true"
+    },
+    {
+     "input": "aacc\nccac",
+     "output": "false"
+    }
+   ]
+  },
+  {
+   "id": "longest-unique-substring",
+   "title": "無重複字元的最長子字串",
+   "difficulty": "中等",
+   "tags": [
+    "滑動視窗",
+    "雜湊表"
+   ],
+   "description": "找出字串中不含重複字元的最長連續子字串，輸出它的長度。",
+   "input_format": "一行字串（可能是空行）",
+   "output_format": "長度",
+   "keypoints": [
+    "滑動視窗",
+    "記錄字元最後出現位置",
+    "時間 O(n)"
+   ],
+   "examples": [
+    {
+     "input": "abcabcbb",
+     "output": "3"
+    },
+    {
+     "input": "bbbbb",
+     "output": "1"
+    },
+    {
+     "input": "pwwkew",
+     "output": "3"
+    }
+   ],
+   "tests": [
+    {
+     "input": "abcabcbb",
+     "output": "3"
+    },
+    {
+     "input": "bbbbb",
+     "output": "1"
+    },
+    {
+     "input": "pwwkew",
+     "output": "3"
+    },
+    {
+     "input": "",
+     "output": "0"
+    },
+    {
+     "input": "dvdf",
+     "output": "3"
+    },
+    {
+     "input": "abba",
+     "output": "2"
+    }
+   ]
+  },
+  {
+   "id": "majority-element",
+   "title": "多數元素",
+   "difficulty": "簡單",
+   "tags": [
+    "陣列",
+    "投票法"
+   ],
+   "description": "找出出現次數超過陣列長度一半的元素。保證一定存在。",
+   "input_format": "一行以空白分隔的整數",
+   "output_format": "多數元素",
+   "keypoints": [
+    "Boyer-Moore 投票法",
+    "或雜湊表計數",
+    "空間 O(1) 的做法"
+   ],
+   "examples": [
+    {
+     "input": "3 2 3",
+     "output": "3"
+    },
+    {
+     "input": "2 2 1 1 1 2 2",
+     "output": "2"
+    }
+   ],
+   "tests": [
+    {
+     "input": "3 2 3",
+     "output": "3"
+    },
+    {
+     "input": "2 2 1 1 1 2 2",
+     "output": "2"
+    },
+    {
+     "input": "1",
+     "output": "1"
+    },
+    {
+     "input": "-1 -1 2",
+     "output": "-1"
+    }
+   ]
+  },
+  {
+   "id": "move-zeroes",
+   "title": "移動零",
+   "difficulty": "簡單",
+   "tags": [
+    "陣列",
+    "雙指標"
+   ],
+   "description": "把陣列中所有 0 移到最後，其他元素保持原本的相對順序。",
+   "input_format": "一行以空白分隔的整數",
+   "output_format": "移動後的陣列，以空白分隔",
+   "keypoints": [
+    "雙指標",
+    "保持相對順序",
+    "原地操作"
+   ],
+   "examples": [
+    {
+     "input": "0 1 0 3 12",
+     "output": "1 3 12 0 0"
+    },
+    {
+     "input": "0",
+     "output": "0"
+    }
+   ],
+   "tests": [
+    {
+     "input": "0 1 0 3 12",
+     "output": "1 3 12 0 0"
+    },
+    {
+     "input": "0",
+     "output": "0"
+    },
+    {
+     "input": "1 2 3",
+     "output": "1 2 3"
+    },
+    {
+     "input": "0 0 1",
+     "output": "1 0 0"
+    },
+    {
+     "input": "4 0 5 0 0 6",
+     "output": "4 5 6 0 0 0"
+    }
+   ]
+  },
+  {
+   "id": "product-except-self",
+   "title": "除了自己以外的乘積",
+   "difficulty": "中等",
+   "tags": [
+    "陣列",
+    "前綴積"
+   ],
+   "description": "輸出新陣列，每個位置是原陣列中除了自己以外所有數的乘積。不要使用除法。",
+   "input_format": "一行以空白分隔的整數",
+   "output_format": "結果陣列，以空白分隔",
+   "keypoints": [
+    "前綴積與後綴積",
+    "不用除法",
+    "時間 O(n)"
+   ],
+   "examples": [
+    {
+     "input": "1 2 3 4",
+     "output": "24 12 8 6"
+    },
+    {
+     "input": "-1 1 0 -3 3",
+     "output": "0 0 9 0 0"
+    }
+   ],
+   "tests": [
+    {
+     "input": "1 2 3 4",
+     "output": "24 12 8 6"
+    },
+    {
+     "input": "-1 1 0 -3 3",
+     "output": "0 0 9 0 0"
+    },
+    {
+     "input": "2 3",
+     "output": "3 2"
+    },
+    {
+     "input": "0 0 2",
+     "output": "0 0 0"
+    },
+    {
+     "input": "5 1 1 1",
+     "output": "1 5 5 5"
+    }
+   ]
+  },
+  {
+   "id": "top-k-frequent-words",
+   "title": "出現最多次的 k 個單字",
+   "difficulty": "中等",
+   "tags": [
+    "雜湊表",
+    "排序",
+    "堆積"
+   ],
+   "description": "輸出出現次數最多的 k 個單字。次數多的在前；次數相同時依字典序由小到大。",
+   "input_format": "第一行：以空白分隔的單字\n第二行：k",
+   "output_format": "k 個單字，以空白分隔",
+   "keypoints": [
+    "計數",
+    "排序規則：次數再字典序",
+    "可用堆積優化"
+   ],
+   "examples": [
+    {
+     "input": "i love leetcode i love coding\n2",
+     "output": "i love"
+    },
+    {
+     "input": "the day is sunny the the the sunny is is\n4",
+     "output": "the is sunny day"
+    }
+   ],
+   "tests": [
+    {
+     "input": "i love leetcode i love coding\n2",
+     "output": "i love"
+    },
+    {
+     "input": "the day is sunny the the the sunny is is\n4",
+     "output": "the is sunny day"
+    },
+    {
+     "input": "a b c\n2",
+     "output": "a b"
+    },
+    {
+     "input": "b a b a c\n1",
+     "output": "a"
+    }
+   ]
+  },
+  {
+   "id": "number-of-islands",
+   "title": "島嶼數量",
+   "difficulty": "中等",
+   "tags": [
+    "圖",
+    "BFS",
+    "DFS"
+   ],
+   "description": "由 1（陸地）和 0（水）組成的網格，上下左右相連的陸地算同一座島，輸出島嶼數量。",
+   "input_format": "第一行：列數 r\n接下來 r 行：每行一串 0 與 1（不含空白）",
+   "output_format": "島嶼數量",
+   "keypoints": [
+    "BFS 或 DFS 走訪",
+    "標記已走過",
+    "時間 O(r×c)"
+   ],
+   "examples": [
+    {
+     "input": "4\n11110\n11010\n11000\n00000",
+     "output": "1"
+    },
+    {
+     "input": "4\n11000\n11000\n00100\n00011",
+     "output": "3"
+    }
+   ],
+   "tests": [
+    {
+     "input": "4\n11110\n11010\n11000\n00000",
+     "output": "1"
+    },
+    {
+     "input": "4\n11000\n11000\n00100\n00011",
+     "output": "3"
+    },
+    {
+     "input": "1\n0",
+     "output": "0"
+    },
+    {
+     "input": "3\n101\n010\n101",
+     "output": "5"
+    },
+    {
+     "input": "2\n11\n11",
+     "output": "1"
+    }
+   ]
+  },
+  {
+   "id": "roman-to-integer",
+   "title": "羅馬數字轉整數",
+   "difficulty": "簡單",
+   "tags": [
+    "字串",
+    "雜湊表"
+   ],
+   "description": "把羅馬數字（1 到 3999）轉成整數。IV=4、IX=9、XL=40、XC=90、CD=400、CM=900。",
+   "input_format": "一行羅馬數字",
+   "output_format": "整數",
+   "keypoints": [
+    "對照表",
+    "小數字在大數字前要相減",
+    "由右往左或比較下一位"
+   ],
+   "examples": [
+    {
+     "input": "III",
+     "output": "3"
+    },
+    {
+     "input": "LVIII",
+     "output": "58"
+    },
+    {
+     "input": "MCMXCIV",
+     "output": "1994"
+    }
+   ],
+   "tests": [
+    {
+     "input": "III",
+     "output": "3"
+    },
+    {
+     "input": "LVIII",
+     "output": "58"
+    },
+    {
+     "input": "MCMXCIV",
+     "output": "1994"
+    },
+    {
+     "input": "IV",
+     "output": "4"
+    },
+    {
+     "input": "MMMCMXCIX",
+     "output": "3999"
+    },
+    {
+     "input": "XLII",
+     "output": "42"
+    }
+   ]
+  },
+  {
+   "id": "longest-common-prefix",
+   "title": "最長共同前綴",
+   "difficulty": "簡單",
+   "tags": [
+    "字串"
+   ],
+   "description": "找出所有單字的最長共同前綴。沒有共同前綴時輸出一個空行。",
+   "input_format": "一行以空白分隔的單字",
+   "output_format": "共同前綴",
+   "keypoints": [
+    "以最短字串為上限",
+    "逐字比較",
+    "沒有共同前綴的情況"
+   ],
+   "examples": [
+    {
+     "input": "flower flow flight",
+     "output": "fl"
+    },
+    {
+     "input": "dog racecar car",
+     "output": ""
+    }
+   ],
+   "tests": [
+    {
+     "input": "flower flow flight",
+     "output": "fl"
+    },
+    {
+     "input": "dog racecar car",
+     "output": ""
+    },
+    {
+     "input": "interview internet interval",
+     "output": "inter"
+    },
+    {
+     "input": "alone",
+     "output": "alone"
+    },
+    {
+     "input": "ab a",
+     "output": "a"
+    }
+   ]
+  },
+  {
+   "id": "rotate-array",
+   "title": "旋轉陣列",
+   "difficulty": "中等",
+   "tags": [
+    "陣列"
+   ],
+   "description": "把陣列向右旋轉 k 步（k 可能大於陣列長度）。",
+   "input_format": "第一行：以空白分隔的整數陣列\n第二行：k",
+   "output_format": "旋轉後的陣列，以空白分隔",
+   "keypoints": [
+    "k 先對長度取餘數",
+    "三次反轉法",
+    "原地 O(1) 空間"
+   ],
+   "examples": [
+    {
+     "input": "1 2 3 4 5 6 7\n3",
+     "output": "5 6 7 1 2 3 4"
+    },
+    {
+     "input": "-1 -100 3 99\n2",
+     "output": "3 99 -1 -100"
+    }
+   ],
+   "tests": [
+    {
+     "input": "1 2 3 4 5 6 7\n3",
+     "output": "5 6 7 1 2 3 4"
+    },
+    {
+     "input": "-1 -100 3 99\n2",
+     "output": "3 99 -1 -100"
+    },
+    {
+     "input": "1 2\n5",
+     "output": "2 1"
+    },
+    {
+     "input": "1\n0",
+     "output": "1"
+    },
+    {
+     "input": "1 2 3\n3",
+     "output": "1 2 3"
+    }
+   ]
+  },
+  {
+   "id": "count-primes",
+   "title": "計算質數個數",
+   "difficulty": "中等",
+   "tags": [
+    "數學",
+    "篩法"
+   ],
+   "description": "輸出小於 n 的質數個數（0 ≤ n ≤ 5,000,000）。",
+   "input_format": "一個整數 n",
+   "output_format": "質數個數",
+   "keypoints": [
+    "埃拉托斯特尼篩法",
+    "只需篩到 √n",
+    "時間 O(n log log n)"
+   ],
+   "examples": [
+    {
+     "input": "10",
+     "output": "4"
+    },
+    {
+     "input": "0",
+     "output": "0"
+    }
+   ],
+   "tests": [
+    {
+     "input": "10",
+     "output": "4"
+    },
+    {
+     "input": "0",
+     "output": "0"
+    },
+    {
+     "input": "1",
+     "output": "0"
+    },
+    {
+     "input": "2",
+     "output": "0"
+    },
+    {
+     "input": "100",
+     "output": "25"
+    },
+    {
+     "input": "5000000",
+     "output": "348513"
+    }
+   ]
+  },
+  {
+   "id": "coin-change",
+   "title": "零錢兌換",
+   "difficulty": "中等",
+   "tags": [
+    "動態規劃"
+   ],
+   "description": "給不同面額的硬幣（每種數量無限）和總金額，輸出湊成總金額所需的最少硬幣數；湊不出來輸出 -1。",
+   "input_format": "第一行：以空白分隔的硬幣面額\n第二行：總金額",
+   "output_format": "最少硬幣數或 -1",
+   "keypoints": [
+    "動態規劃 dp[金額]",
+    "初始化為無限大",
+    "湊不出來回傳 -1"
+   ],
+   "examples": [
+    {
+     "input": "1 2 5\n11",
+     "output": "3"
+    },
+    {
+     "input": "2\n3",
+     "output": "-1"
+    }
+   ],
+   "tests": [
+    {
+     "input": "1 2 5\n11",
+     "output": "3"
+    },
+    {
+     "input": "2\n3",
+     "output": "-1"
+    },
+    {
+     "input": "1\n0",
+     "output": "0"
+    },
+    {
+     "input": "1 3 4\n6",
+     "output": "2"
+    },
+    {
+     "input": "186 419 83 408\n6249",
+     "output": "20"
+    },
+    {
+     "input": "5 10\n3",
+     "output": "-1"
+    }
+   ]
+  },
+  {
+   "id": "fizz-buzz",
+   "title": "FizzBuzz",
+   "difficulty": "簡單",
+   "tags": [
+    "基礎"
+   ],
+   "description": "輸出 1 到 n 每個數字：3 的倍數輸出 Fizz，5 的倍數輸出 Buzz，同時是 3 和 5 的倍數輸出 FizzBuzz，其餘輸出數字本身。",
+   "input_format": "一個整數 n",
+   "output_format": "每行一個結果",
+   "keypoints": [
+    "先判斷 15 的倍數",
+    "迴圈範圍",
+    "輸出格式"
+   ],
+   "examples": [
+    {
+     "input": "5",
+     "output": "1\n2\nFizz\n4\nBuzz"
+    }
+   ],
+   "tests": [
+    {
+     "input": "5",
+     "output": "1\n2\nFizz\n4\nBuzz"
+    },
+    {
+     "input": "15",
+     "output": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz"
+    },
+    {
+     "input": "1",
+     "output": "1"
+    },
+    {
+     "input": "3",
+     "output": "1\n2\nFizz"
+    }
+   ]
+  }
+ ]
+}

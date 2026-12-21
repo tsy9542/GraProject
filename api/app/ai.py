@@ -138,7 +138,44 @@ class OfflineInterviewer:
             return "這個回答有點抽象。能不能分享一次具體的經驗，當時你做了什麼、結果如何？"
         return None
 
+    def evaluate_coding(self, item):
+        code = item.get("answer") or ""
+        total, passed = item.get("total") or 0, item.get("passed") or 0
+        ratio = passed / total if total else 0
+        lines = [ln for ln in code.splitlines() if ln.strip()]
+        comments = sum(1 for ln in lines if ln.strip().startswith(("#", "//", "/*", "*")))
+        defines = bool(re.search(r"\b(def|function|class|=>|public|static|func)\b", code))
+        if not lines:
+            scores = dict.fromkeys(DIMENSIONS, 1)
+        else:
+            scores = {
+                "structure": 2 + defines + (1 if 3 <= len(lines) <= 80 else 0) + (1 if comments else 0),
+                "relevance": 1 + round(4 * ratio),
+                "specificity": 5 if total and passed == total else 1 + round(3 * ratio),
+                "communication": 3 + (1 if comments else 0) + (1 if defines else 0),
+            }
+        scores = {k: clamp_score(v) for k, v in scores.items()}
+        strengths, improve = [], []
+        if total and passed == total:
+            strengths.append(f"通過全部 {total} 筆測資，包含邊界情況。")
+        elif passed:
+            strengths.append(f"通過 {passed}／{total} 筆測資，主要邏輯方向正確。")
+        if defines:
+            strengths.append("有把邏輯拆成函式，結構清楚。")
+        if total and passed < total:
+            improve.append("還有測資沒通過，檢查空輸入、只有一個元素、負數等邊界情況。")
+        if not comments and lines:
+            improve.append("關鍵步驟加一兩行註解，面試時也要能口頭說明思路。")
+        improve.append("說明你的解法時間與空間複雜度，並想想是否有更好的做法。")
+        if not strengths:
+            strengths.append("有嘗試寫出解法，這是好的開始。")
+        keypoints = item.get("keypoints") or []
+        return {"scores": scores, "strengths": strengths[:3], "improve": improve[:3],
+                "better": "解題重點：" + "、".join(keypoints) if keypoints else ""}
+
     def evaluate_one(self, item):
+        if item.get("kind") == "coding":
+            return self.evaluate_coding(item)
         answer = " ".join(filter(None, [item.get("answer"), item.get("followup_a")])).strip()
         keypoints = item.get("keypoints") or []
         length = len(re.sub(r"\s+", "", answer))
@@ -168,7 +205,7 @@ class OfflineInterviewer:
         missed = [p for p in keypoints if p not in hits]
         if missed:
             improve.append("可以補充：" + "、".join(missed[:3]) + "。")
-        if "result" not in star and item["kind"] == "hr":
+        if "result" not in star and item["kind"] == "hr":  # 行為題才需要交代結果
             improve.append("最後記得講結果，以及你從這件事學到什麼。")
         if not has_numbers and not has_example:
             improve.append("加入一個具體例子或數字，例如花了多久、改善了多少。")
@@ -267,13 +304,17 @@ class GeminiInterviewer(OfflineInterviewer):
 
     def evaluate(self, job, items):
         payload = [
-            {"id": i, "類型": "人資題" if it["kind"] == "hr" else "技術題", "題目": sanitize(it["question"], 300),
+            {"id": i, "類型": {"hr": "人資題", "concept": "概念題", "coding": "程式題"}.get(it["kind"], "技術題"), "題目": sanitize(it["question"], 300),
              "評分重點": [sanitize(k, 40) for k in it.get("keypoints") or []], "回答": sanitize(it.get("answer"), 2500),
              "追問": sanitize(it.get("followup_q"), 200), "追問回答": sanitize(it.get("followup_a"), 1500)}
+            | ({"程式語言": it.get("language"), "測資通過": f"{it.get('passed') or 0}/{it.get('total') or 0}",
+                "回答": sanitize(it.get("answer"), 6000)} if it["kind"] == "coding" else {})
             for i, it in enumerate(items)
         ]
         prompt = (
-            "請評估這場模擬面試。每題用 1 到 5 分評四個面向："
+            "請評估這場模擬面試。人資題看經驗與溝通，概念題看計算機基礎觀念是否正確，技術題看職缺技能的實務理解，"
+            "程式題看正確性（參考測資通過數）、時間與空間複雜度、可讀性，並在 better 寫出更好的解法思路。"
+            "每題用 1 到 5 分評四個面向："
             "structure（回答結構）、relevance（切中重點與正確性）、specificity（具體程度）、communication（表達清楚）。"
             "沒有回答就全部 1 分。strengths 和 improve 各 1 到 3 點，每點一句話、直接對應回答內容。"
             "better 是一段 80 字內的理想回答方向。summary 用兩句話總評，next_steps 給 2 到 3 個練習建議。\n"
