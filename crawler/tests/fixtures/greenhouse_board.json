@@ -1,0 +1,5 @@
+{"jobs": [
+  {"id": 1, "title": "Backend Engineer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/1", "location": {"name": "Taipei"}},
+  {"id": 2, "title": "QA Engineer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/2", "location": {"name": "Remote"}},
+  {"id": 3, "title": "Bad link", "absolute_url": "javascript:alert(1)", "location": {"name": "x"}}
+]}

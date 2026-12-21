@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { DEMO } from '../lib/api'
 
 export default function Layout() {
   return (
@@ -14,6 +15,12 @@ export default function Layout() {
           <NavLink to="/history">練習紀錄</NavLink>
         </nav>
       </header>
+      {DEMO && (
+        <p className="demo-bar">
+          這是 GitHub Pages 上的展示版：在瀏覽器裡用內建題庫與規則評分，紀錄只存在這台裝置。讀取職缺網址與 Gemini 評分需要
+          <a href="https://github.com/tsy9542/GraProject#本機開發" target="_blank" rel="noopener noreferrer">完整版</a>。
+        </p>
+      )}
       <main id="main"><Outlet /></main>
     </>
   )

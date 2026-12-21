@@ -10,6 +10,15 @@ function readVoicePref() {
   try { return localStorage.getItem(VOICE_KEY) !== 'off' } catch { return true }
 }
 
+// 還沒送出的回答先存在這個瀏覽器，重新整理或不小心關掉分頁都不會不見
+const draftKey = (id: string, itemId: number, phase: string) => `gp-draft:${id}:${itemId}:${phase}`
+function readDraft(key: string) {
+  try { return localStorage.getItem(key) ?? '' } catch { return '' }
+}
+function writeDraft(key: string, value: string) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key) } catch { /* 無法儲存不影響作答 */ }
+}
+
 function clock(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
@@ -34,13 +43,33 @@ export default function Room() {
   useEffect(() => {
     api.interview(id).then(data => {
       if (data.status === 'done') navigate(`/interviews/${id}/report`, { replace: true })
-      else setInterview(data)
+      else {
+        setInterview(data)
+        if (data.status === 'scoring') { setStarted(true); setFinishing(true) }
+      }
     }).catch(err => setLoadError(err instanceof ApiError ? err.message : '載入失敗。'))
   }, [id, navigate])
 
   const index = interview ? interview.items.findIndex(it => !it.answered || it.followup) : -1
   const current = index >= 0 ? interview!.items[index] : null
   const prompt = current ? (current.followup ?? current.question) : ''
+  const phase = current?.followup ? 'followup' : 'answer'
+  const key = current ? draftKey(id, current.id, phase) : ''
+
+  // 換題時載入這題的草稿
+  useEffect(() => { if (key) setAnswer(readDraft(key)) }, [key])
+  useEffect(() => { if (key) writeDraft(key, answer) }, [key, answer])
+
+  // 評分中（例如另一個分頁已經交卷）：每兩秒確認一次是否完成
+  useEffect(() => {
+    if (!finishing || interview?.status !== 'scoring') return
+    const t = window.setInterval(async () => {
+      const data = await api.interview(id).catch(() => null)
+      if (data?.status === 'done') navigate(`/interviews/${id}/report`)
+      if (data?.status === 'active') { setFinishing(false); setInterview(data) }
+    }, 2000)
+    return () => window.clearInterval(t)
+  }, [finishing, interview?.status, id, navigate])
 
   const finish = useCallback(async () => {
     speaker.stop()
@@ -49,7 +78,11 @@ export default function Room() {
       await api.finish(id)
       navigate(`/interviews/${id}/report`)
     } catch (err) {
-      setFinishing(false)
+      if (err instanceof ApiError && err.status === 409) {
+        // 另一個請求正在評分，改成等待結果
+        setInterview(i => (i ? { ...i, status: 'scoring' } : i))
+        return
+      }
       setError(err instanceof ApiError ? err.message : '評分失敗，請再按一次。')
     }
   }, [id, navigate, speaker])
@@ -70,7 +103,7 @@ export default function Room() {
   }, [started, current, finishing])
 
   useEffect(() => {
-    if (started && interview && index === -1 && !finishing && !error) finish()
+    if (started && interview?.status === 'active' && index === -1 && !finishing && !error) finish()
   }, [started, interview, index, finishing, error, finish])
 
   function toggleVoice(on: boolean) {
@@ -93,9 +126,10 @@ export default function Room() {
     setSending(true)
     setError('')
     try {
-      const { followup } = await api.answer(id, current.id, text)
+      const { followup } = await api.answer(id, current.id, text, phase)
+      writeDraft(key, '')
       const items = interview.items.map(it => it.id !== current.id ? it
-        : it.followup ? { ...it, followup: null } : { ...it, answered: true, followup })
+        : phase === 'followup' ? { ...it, followup: null } : { ...it, answered: true, followup })
       setInterview({ ...interview, items })
       setAnswer('')
     } catch (err) {
@@ -153,7 +187,7 @@ export default function Room() {
           <div className="finishing" role="status">
             <div className="pen" aria-hidden="true" />
             <p>面試官正在填寫評核表…</p>
-            {error && <><p className="error" role="alert">{error}</p><button className="btn primary" onClick={finish}>重新評分</button></>}
+            {error && <><p className="error" role="alert">{error}</p><button className="btn primary" onClick={() => { setError(''); finish() }}>重新評分</button></>}
           </div>
         ) : (
           <>

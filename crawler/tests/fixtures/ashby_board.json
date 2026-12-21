@@ -1,0 +1,5 @@
+{"jobs": [
+  {"id": "3d6f2b1a-aaaa-bbbb-cccc-1234567890ab", "title": "Security Engineer", "location": "Taipei", "department": "Security",
+   "descriptionPlain": "Threat modeling and incident response.", "jobUrl": "https://jobs.ashbyhq.com/acme/3d6f2b1a-aaaa-bbbb-cccc-1234567890ab", "isListed": true},
+  {"id": "hidden-1111", "title": "Unlisted", "location": "", "jobUrl": "https://jobs.ashbyhq.com/acme/hidden-1111", "isListed": false}
+]}

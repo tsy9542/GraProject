@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS interviews (
     mode       TEXT NOT NULL,
     status     TEXT NOT NULL DEFAULT 'active',
     overall    INTEGER,
-    summary    TEXT
+    summary    TEXT,
+    scoring_at TEXT
 );
 CREATE TABLE IF NOT EXISTS items (
     id           INTEGER PRIMARY KEY,
@@ -71,6 +72,9 @@ def init_db(path):
     with connect(path) as db:
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript(SCHEMA)
+        columns = {r["name"] for r in db.execute("PRAGMA table_info(interviews)")}
+        if "scoring_at" not in columns:  # 舊資料庫升級
+            db.execute("ALTER TABLE interviews ADD COLUMN scoring_at TEXT")
         rows = [("hr", q["q"], "[]", json.dumps(q["keypoints"], ensure_ascii=False)) for q in bank["hr"]]
         rows += [
             ("tech", q["q"], json.dumps(q["tags"], ensure_ascii=False), json.dumps(q["keypoints"], ensure_ascii=False))
