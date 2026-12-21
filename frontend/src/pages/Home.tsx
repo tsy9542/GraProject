@@ -1,19 +1,47 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api, ApiError, type Meta, type ParseRequest } from '../lib/api'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { api, ApiError, type BoardJob, type Meta, type ParseRequest } from '../lib/api'
+import { bookmarkletHref } from '../lib/bookmarklet'
 
-type Tab = 'url' | 'text' | 'role'
+type Tab = 'url' | 'board' | 'text' | 'role'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'url', label: '104 職缺網址' },
+  { id: 'url', label: '職缺網址' },
+  { id: 'board', label: '公司職缺頁' },
   { id: 'text', label: '貼上職缺內容' },
   { id: 'role', label: '選擇職位' },
 ]
+const HINTS: Record<Tab, string> = {
+  url: '支援 104、Greenhouse、Lever、Ashby，以及有標準職缺資料的公司官網。',
+  board: '貼上公司在 Greenhouse、Lever 或 Ashby 的職缺頁，列出所有職缺後挑一個練習。',
+  text: '系統會從內容裡找出 Python、SQL、Docker 這類技能來出題。',
+  role: '選好職位後，下一步還能自己增減技能。',
+}
+
+function Bookmarklet() {
+  const link = useRef<HTMLAnchorElement>(null)
+  // React 會擋掉 javascript: 連結，所以在掛載後才設定書籤的網址
+  useEffect(() => { link.current?.setAttribute('href', bookmarkletHref(new URL(import.meta.env.BASE_URL, window.location.origin).href)) }, [])
+  return (
+    <details className="helper">
+      <summary>網站讀不到？用書籤小工具從瀏覽器帶入</summary>
+      <ol>
+        <li>把這個按鈕拖到瀏覽器的書籤列：<a ref={link} className="btn small bookmarklet" onClick={e => e.preventDefault()}>帶入面試練習室</a></li>
+        <li>在瀏覽器打開想投的職缺頁（104 或任何公司官網）。</li>
+        <li>點書籤列上的「帶入面試練習室」，職缺內容就會帶過來。</li>
+      </ol>
+      <p className="hint">書籤只讀取你正在看的頁面上看得到的文字，不會讀取登入資料，也不會把資料送到其他網站。</p>
+    </details>
+  )
+}
 
 export default function Home() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [meta, setMeta] = useState<Meta | null>(null)
-  const [tab, setTab] = useState<Tab>('url')
+  const [tab, setTab] = useState<Tab>(() => (TABS.some(t => t.id === params.get('tab')) ? params.get('tab') as Tab : 'url'))
   const [url, setUrl] = useState('')
+  const [boardUrl, setBoardUrl] = useState('')
+  const [board, setBoard] = useState<BoardJob[] | null>(null)
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [role, setRole] = useState('backend')
@@ -23,18 +51,18 @@ export default function Home() {
 
   useEffect(() => { api.meta().then(setMeta).catch(() => setMeta(null)) }, [])
 
-  function onTabKey(e: KeyboardEvent, i: number) {
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (!d) return
-    const next = (i + d + TABS.length) % TABS.length
-    setTab(TABS[next].id)
-    tabRefs.current[next]?.focus()
+  function choose(next: Tab, focus = false) {
+    setTab(next)
+    setError('')
+    if (focus) tabRefs.current[TABS.findIndex(t => t.id === next)]?.focus()
   }
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    const body: ParseRequest = tab === 'url' ? { source: 'url', url }
-      : tab === 'text' ? { source: 'text', text, title } : { source: 'role', role }
+  function onTabKey(e: KeyboardEvent, i: number) {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (d) choose(TABS[(i + d + TABS.length) % TABS.length].id, true)
+  }
+
+  async function parse(body: ParseRequest) {
     setBusy(true)
     setError('')
     try {
@@ -46,7 +74,27 @@ export default function Home() {
     }
   }
 
-  const button = { url: '讀取職缺', text: '整理職缺', role: '使用這個職位' }[tab]
+  async function loadBoard() {
+    setBusy(true)
+    setError('')
+    setBoard(null)
+    try {
+      setBoard((await api.board(boardUrl)).jobs)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '讀取職缺頁失敗。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (tab === 'board') return void loadBoard()
+    parse(tab === 'url' ? { source: 'url', url }
+      : tab === 'text' ? { source: 'text', text, title } : { source: 'role', role })
+  }
+
+  const button = { url: '讀取職缺', board: '列出職缺', text: '整理職缺', role: '使用這個職位' }[tab]
 
   return (
     <>
@@ -60,7 +108,7 @@ export default function Home() {
           {TABS.map((t, i) => (
             <button key={t.id} ref={el => { tabRefs.current[i] = el }} role="tab" id={`tab-${t.id}`}
               aria-controls="source-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => { setTab(t.id); setError('') }} onKeyDown={e => onTabKey(e, i)}>
+              onClick={() => choose(t.id)} onKeyDown={e => onTabKey(e, i)}>
               {t.label}
             </button>
           ))}
@@ -70,8 +118,15 @@ export default function Home() {
           {tab === 'url' && (
             <label className="line-field">
               <span>職缺網址</span>
-              <input type="url" inputMode="url" autoComplete="off" required value={url} onChange={e => setUrl(e.target.value)}
-                placeholder="https://www.104.com.tw/job/…" />
+              <input type="url" inputMode="url" autoComplete="off" required maxLength={2000} value={url}
+                onChange={e => setUrl(e.target.value)} placeholder="https://www.104.com.tw/job/… 或公司官網的職缺頁" />
+            </label>
+          )}
+          {tab === 'board' && (
+            <label className="line-field">
+              <span>公司職缺頁</span>
+              <input type="url" inputMode="url" autoComplete="off" required maxLength={2000} value={boardUrl}
+                onChange={e => setBoardUrl(e.target.value)} placeholder="https://boards.greenhouse.io/公司代號" />
             </label>
           )}
           {tab === 'text' && (
@@ -102,13 +157,28 @@ export default function Home() {
           )}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="form-foot">
-            <p className="hint">
-              {tab === 'url' && '讀不到的話，改用「貼上職缺內容」一樣可以練習。'}
-              {tab === 'text' && '系統會從內容裡找出 Python、SQL、Docker 這類技能來出題。'}
-              {tab === 'role' && '選好職位後，下一步還能自己增減技能。'}
-            </p>
+            <p className="hint">{HINTS[tab]}</p>
             <button className="btn primary" type="submit" disabled={busy}>{busy ? '讀取中…' : button}</button>
           </div>
+
+          {tab === 'board' && board && (
+            board.length === 0 ? <p className="hint">這個職缺頁目前沒有公開的職缺。</p> : (
+              <div className="board">
+                <p className="hint">共 {board.length} 個職缺，選一個開始練習。</p>
+                <ul>
+                  {board.map(j => (
+                    <li key={j.url}>
+                      <button type="button" disabled={busy} onClick={() => parse({ source: 'url', url: j.url })}>
+                        <span className="board-title">{j.title}</span>
+                        {j.location && <span className="board-loc">{j.location}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          )}
+          {(tab === 'url' || tab === 'text') && <Bookmarklet />}
         </form>
       </section>
 

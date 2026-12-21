@@ -2,6 +2,7 @@ import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom'
 import Layout from './components/Layout'
 import Confirm from './pages/Confirm'
 import History from './pages/History'
+import Import from './pages/Import'
 import Home from './pages/Home'
 import Report from './pages/Report'
 import Room from './pages/Room'
@@ -22,13 +23,14 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <Home /> },
       { path: '/confirm', element: <Confirm /> },
+      { path: '/import', element: <Import /> },
       { path: '/interviews/:id', element: <Room /> },
       { path: '/interviews/:id/report', element: <Report /> },
       { path: '/history', element: <History /> },
       { path: '*', element: <NotFound /> },
     ],
   },
-])
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })
 
 export default function App() {
   return <RouterProvider router={router} />

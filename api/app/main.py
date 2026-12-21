@@ -41,20 +41,27 @@ class JobIn(BaseModel):
     description: str = Field("", max_length=jobs.MAX_TEXT)
     categories: list[str] = Field(default_factory=list, max_length=12)
     tags: list[str] = Field(default_factory=list, max_length=40)
-    source: Literal["104", "manual", "role"] = "manual"
-    url: str = Field("", max_length=200)
+    source: Literal["104", "greenhouse", "lever", "ashby", "jsonld", "manual", "role"] = "manual"
+    url: str = Field("", max_length=500)
 
 
 class ParseIn(BaseModel):
     source: Literal["url", "text", "role"]
     url: str = Field("", max_length=300)
     text: str = Field("", max_length=jobs.MAX_TEXT)
-    title: str = Field("", max_length=80)
+    title: str = Field("", max_length=200)
+    company: str = Field("", max_length=200)
     role: str = Field("", max_length=40)
+
+
+class BoardIn(BaseModel):
+    url: str = Field(..., max_length=2000)
 
 
 class AnswerIn(BaseModel):
     item_id: int
+    # 客戶端以為自己在回答哪個階段。重送或連點時，階段對不上就不寫入，避免回答被存到錯的欄位。
+    phase: Literal["answer", "followup"] = "answer"
     answer: str = Field("", max_length=MAX_ANSWER * 2)
 
 
@@ -170,14 +177,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def parse_job(body: ParseIn):
         try:
             if body.source == "url":
-                job = jobs.fetch_104(body.url, settings.crawler_url)
+                job = jobs.fetch_url(body.url, settings.crawler_url)
             elif body.source == "text":
-                job = jobs.from_text(body.text, body.title)
+                job = jobs.from_text(body.text, body.title, body.company, body.url)
             else:
                 job = jobs.from_role(body.role)
         except jobs.JobError as exc:
             raise HTTPException(422, str(exc)) from None
         return job.to_dict()
+
+    @app.post("/api/boards", dependencies=deps)
+    def list_board(body: BoardIn):
+        try:
+            return {"jobs": jobs.list_board(body.url, settings.crawler_url)}
+        except jobs.JobError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @app.post("/api/interviews", status_code=201, dependencies=deps)
     def create_interview(body: CreateIn, who: str = Depends(owner), db=Depends(database),
@@ -187,7 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             title=data.title.strip() or "資訊職缺", company=data.company.strip(),
             description=data.description.strip(), categories=data.categories[:8],
             tags=jobs.normalize_tags(data.tags), source=data.source,
-            url=data.url if data.url.startswith("https://www.104.com.tw/job/") else "",
+            url=data.url if data.url.startswith(("https://", "http://")) else "",
         ).to_dict()
         questions = pick_questions(db, job, interviewer, settings.hr_count, settings.tech_count)
         interview_id = secrets.token_urlsafe(9)
@@ -222,36 +236,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                interviewer=Depends(interviewer_for_request)):
         row = get_interview(db, interview_id, who)
         if row["status"] != "active":
-            raise HTTPException(409, "這場面試已經結束了。")
+            raise HTTPException(409, "這場面試已經交卷了。")
         item = db.execute("SELECT * FROM items WHERE id = ? AND interview_id = ?",
                           (body.item_id, interview_id)).fetchone()
         if item is None:
             raise HTTPException(404, "找不到這一題。")
         text = body.answer.strip()[:MAX_ANSWER]
-        if item["answer"] is None:
+        # 條件式更新：只有欄位還是空的才寫入，同一份回答重送也只會存一次
+        if body.phase == "answer":
+            if item["answer"] is not None:
+                return {"followup": item["followup_q"] if item["followup_a"] is None else None, "duplicate": True}
             follow = interviewer.follow_up(item["question"], text, json.loads(row["job"])) if text else None
-            db.execute("UPDATE items SET answer = ?, followup_q = ? WHERE id = ?", (text, follow, item["id"]))
+            cur = db.execute("UPDATE items SET answer = ?, followup_q = ? WHERE id = ? AND answer IS NULL",
+                             (text, follow, item["id"]))
+            if cur.rowcount == 0:  # 另一個請求剛好先寫入
+                latest = db.execute("SELECT followup_q FROM items WHERE id = ?", (item["id"],)).fetchone()
+                return {"followup": latest["followup_q"], "duplicate": True}
             return {"followup": follow}
-        if item["followup_q"] and item["followup_a"] is None:
-            db.execute("UPDATE items SET followup_a = ? WHERE id = ?", (text, item["id"]))
+        if not item["followup_q"] or item["followup_a"] is not None:
+            return {"followup": None, "duplicate": True}
+        db.execute("UPDATE items SET followup_a = ? WHERE id = ? AND followup_a IS NULL", (text, item["id"]))
         return {"followup": None}
 
     @app.post("/api/interviews/{interview_id}/finish", dependencies=deps)
     def finish(interview_id: str, who: str = Depends(owner), db=Depends(database),
                interviewer=Depends(interviewer_for_request)):
         row = get_interview(db, interview_id, who)
-        if row["status"] == "active":
+        if row["status"] == "done":
+            return {"id": interview_id, "status": "done"}
+        # 搶鎖：只有把狀態從 active 改成 scoring 的那個請求負責評分，重複交卷不會評兩次。
+        # 若評分途中服務當掉，兩分鐘後允許重新搶鎖，避免永遠卡在評分中。
+        claimed = db.execute(
+            "UPDATE interviews SET status = 'scoring', scoring_at = datetime('now') WHERE id = ? AND "
+            "(status = 'active' OR (status = 'scoring' AND scoring_at < datetime('now', '-2 minutes')))",
+            (interview_id,)).rowcount
+        db.commit()
+        if not claimed:
+            raise HTTPException(409, "評分進行中，請稍候幾秒再重新整理。")
+        try:
             items = item_rows(db, interview_id)
             result = interviewer.evaluate(json.loads(row["job"]), items)
-            mode = "offline" if result.get("degraded") else interviewer.name
-            summary = {"summary": result["summary"], "next_steps": result["next_steps"],
-                       "degraded": bool(result.get("degraded"))}
-            for item, evaluation in zip(items, result["items"]):
-                db.execute("UPDATE items SET evaluation = ? WHERE id = ?",
-                           (json.dumps(evaluation, ensure_ascii=False), item["id"]))
-            db.execute("UPDATE interviews SET status = 'done', overall = ?, summary = ?, mode = ? WHERE id = ?",
-                       (result["overall"], json.dumps(summary, ensure_ascii=False), mode, interview_id))
-        return {"id": interview_id}
+            if len(result["items"]) != len(items):
+                raise ValueError("evaluation is missing items")
+        except Exception:
+            db.execute("UPDATE interviews SET status = 'active' WHERE id = ?", (interview_id,))
+            db.commit()
+            raise HTTPException(503, "評分失敗了，你的回答都還在。請再按一次「重新評分」。") from None
+        mode = "offline" if result.get("degraded") else interviewer.name
+        summary = {"summary": result["summary"], "next_steps": result["next_steps"],
+                   "degraded": bool(result.get("degraded"))}
+        for item, evaluation in zip(items, result["items"]):
+            db.execute("UPDATE items SET evaluation = ? WHERE id = ?",
+                       (json.dumps(evaluation, ensure_ascii=False), item["id"]))
+        db.execute("UPDATE interviews SET status = 'done', overall = ?, summary = ?, mode = ? WHERE id = ?",
+                   (result["overall"], json.dumps(summary, ensure_ascii=False), mode, interview_id))
+        return {"id": interview_id, "status": "done"}
 
     @app.delete("/api/interviews/{interview_id}", status_code=204, dependencies=deps)
     def delete(interview_id: str, who: str = Depends(owner), db=Depends(database)):

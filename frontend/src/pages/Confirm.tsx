@@ -61,7 +61,12 @@ export default function Confirm() {
         </label>
       </div>
 
-      {job.categories.length > 0 && <p className="categories"><span>職務類別</span>{job.categories.join('、')}</p>}
+      {(job.categories.length > 0 || job.url) && (
+        <p className="categories">
+          {job.categories.length > 0 && <><span>職務類別</span>{job.categories.join('、')}</>}
+          {job.url && <a className="source-link" href={job.url} target="_blank" rel="noopener noreferrer nofollow">查看原始職缺</a>}
+        </p>
+      )}
 
       <div className="box-field">
         <span id="tags-label">技能</span>

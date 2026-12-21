@@ -1,3 +1,4 @@
+import { demoApi } from './demo'
 // 與 FastAPI 溝通的型別與函式。所有錯誤都轉成可以直接顯示的中文訊息。
 
 export type Mode = 'gemini' | 'offline'
@@ -12,7 +13,7 @@ export interface Job {
   description: string
   categories: string[]
   tags: string[]
-  source: '104' | 'manual' | 'role'
+  source: '104' | 'greenhouse' | 'lever' | 'ashby' | 'jsonld' | 'manual' | 'role'
   url: string
 }
 
@@ -39,7 +40,7 @@ export interface Item {
 export interface Interview {
   id: string
   created_at: string
-  status: 'active' | 'done'
+  status: 'active' | 'scoring' | 'done'
   mode: Mode
   job: Job
   items: Item[]
@@ -50,7 +51,7 @@ export interface Interview {
 export interface HistoryRow {
   id: string
   created_at: string
-  status: 'active' | 'done'
+  status: 'active' | 'scoring' | 'done'
   overall: number | null
   mode: Mode
   job: Job
@@ -58,10 +59,16 @@ export interface HistoryRow {
 
 export type ParseRequest =
   | { source: 'url'; url: string }
-  | { source: 'text'; text: string; title: string }
+  | { source: 'text'; text: string; title: string; company?: string; url?: string }
   | { source: 'role'; role: string }
 
-export class ApiError extends Error {}
+export interface BoardJob { title: string; url: string; location: string }
+export type Phase = 'answer' | 'followup'
+
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status = 0) { super(message); this.status = status }
+}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response
@@ -80,7 +87,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const message = typeof data?.message === 'string' ? data.message
       : Array.isArray(data?.detail) ? '輸入的資料格式不正確，請檢查後再試一次。'
       : `伺服器發生錯誤（${res.status}），請稍後再試。`
-    throw new ApiError(message)
+    throw new ApiError(message, res.status)
   }
   return data as T
 }
@@ -88,20 +95,25 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const post = <T>(path: string, body: unknown) =>
   request<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
-export const api = {
+const realApi = {
   meta: () => request<Meta>('/meta'),
   parseJob: (body: ParseRequest) => post<Job>('/jobs/parse', body),
   createInterview: (job: Job) => post<{ id: string }>('/interviews', { job }),
   interview: (id: string) => request<Interview>(`/interviews/${encodeURIComponent(id)}`),
-  answer: (id: string, itemId: number, answer: string) =>
-    post<{ followup: string | null }>(`/interviews/${encodeURIComponent(id)}/answers`, { item_id: itemId, answer }),
-  finish: (id: string) => post<{ id: string }>(`/interviews/${encodeURIComponent(id)}/finish`, {}),
+  board: (url: string) => post<{ jobs: BoardJob[] }>('/boards', { url }),
+  answer: (id: string, itemId: number, answer: string, phase: Phase) =>
+    post<{ followup: string | null }>(`/interviews/${encodeURIComponent(id)}/answers`, { item_id: itemId, answer, phase }),
+  finish: (id: string) => post<{ id: string; status: string }>(`/interviews/${encodeURIComponent(id)}/finish`, {}),
   history: () => request<HistoryRow[]>('/interviews'),
   remove: (id: string) =>
     request<void>(`/interviews/${encodeURIComponent(id)}`, {
       method: 'DELETE', body: '{}',
     }),
 }
+
+export const DEMO = import.meta.env.VITE_DEMO === '1'
+// GitHub Pages 沒有後端，展示版改用瀏覽器內的 demoApi
+export const api: typeof realApi = DEMO ? demoApi : realApi
 
 export const DIMENSIONS: Record<Dimension, string> = {
   structure: '回答結構',

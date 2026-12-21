@@ -82,6 +82,8 @@ mark { background: none; color: inherit; }
 .topbar nav a:hover { color: var(--ink); background: var(--rule-soft); }
 .topbar nav a.active { color: var(--ink); box-shadow: inset 0 -2px 0 var(--pen); border-radius: 0; }
 
+.demo-bar { max-width: 1080px; margin: 0 auto .75rem; padding: .6rem 1.5rem; font-size: var(--t-sm); color: var(--ink-soft); border-left: 3px solid var(--marker); }
+
 main { max-width: 1080px; margin: 0 auto; padding: .5rem 1.5rem 4rem; }
 
 /* ---------------------------------------------------------------- 表單紙張 */
@@ -176,6 +178,21 @@ textarea:focus, .chips:focus-within { outline: none; border-color: var(--pen); b
 
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .75rem 1rem; margin-top: .5rem; }
 .form-foot .hint { margin-right: auto; max-width: 30em; }
+
+/* 公司職缺列表與書籤小工具 */
+.board ul { list-style: none; margin: .5rem 0 0; padding: 0; border-top: 1px solid var(--rule-soft); max-height: 22rem; overflow: auto; }
+.board li button {
+  width: 100%; display: flex; justify-content: space-between; gap: 1rem; text-align: left; font: inherit; color: var(--ink);
+  background: none; border: 0; border-bottom: 1px solid var(--rule-soft); padding: .7rem .25rem; cursor: pointer;
+}
+.board li button:hover { background: #F4F7FE; }
+.board-title { font-weight: 500; }
+.board-loc { color: var(--ink-faint); font-size: var(--t-sm); white-space: nowrap; }
+.helper { border-top: 1px dashed var(--rule); padding-top: 1rem; font-size: var(--t-sm); color: var(--ink-soft); }
+.helper summary { cursor: pointer; color: var(--pen-deep); width: fit-content; }
+.helper ol { margin: .75rem 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
+.bookmarklet { cursor: grab; margin-left: .4rem; border-style: dashed; }
+.source-link { margin-left: 1rem; }
 
 /* ---------------------------------------------------------------- 按鈕 */
 

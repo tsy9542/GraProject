@@ -1,0 +1,16 @@
+# 手動觸發：用 repository secret GEMINI_API_KEY 跑一次真實的 Gemini 出題、追問與評分
+name: Gemini smoke test
+on: workflow_dispatch
+
+jobs:
+  gemini:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt
+      - run: python scripts/check_gemini.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
