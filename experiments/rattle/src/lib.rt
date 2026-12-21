@@ -1,0 +1,15 @@
+// 評分夾限函式的 Rattle 版本：證明分數一定落在 1 到 5 分。
+// 對應 api/app/ai.py 的 clamp_score。研究預覽版，尚未在本專案環境編譯驗證。
+
+#[total]
+pub fn clamp_score(raw: u8) -> u8
+    ensures { result ≡ specs.clamp 1 5 raw }
+{
+    if raw < 1 {
+        1
+    } else if raw > 5 {
+        5
+    } else {
+        raw
+    }
+}
