@@ -65,7 +65,9 @@ def load_coding():
 
 @contextmanager
 def connect(path):
-    db = sqlite3.connect(path)
+    # FastAPI 可能在不同的執行緒建立與使用同一個請求的連線；每個請求各自一條連線、依序使用，
+    # 所以關閉同執行緒檢查是安全的。timeout 讓同時寫入時等待鎖，而不是立刻報錯。
+    db = sqlite3.connect(path, check_same_thread=False, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     try:

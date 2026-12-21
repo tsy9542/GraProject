@@ -1,5 +1,6 @@
 import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom'
 import Layout from './components/Layout'
+import RouteError from './components/RouteError'
 import Confirm from './pages/Confirm'
 import History from './pages/History'
 import Import from './pages/Import'
@@ -20,6 +21,7 @@ function NotFound() {
 const router = createBrowserRouter([
   {
     element: <Layout />,
+    errorElement: <RouteError />,
     children: [
       { path: '/', element: <Home /> },
       { path: '/confirm', element: <Confirm /> },

@@ -94,7 +94,9 @@ def test_interview_picks_matching_tech_questions(client):
     kinds = [it["kind"] for it in interview["items"]]
     assert kinds == ["hr"] * 3 + ["concept"] * 2 + ["tech"] * 2 + ["coding"]
     assert "星辰科技" in interview["items"][2]["question"]
-    assert any("React" in it["question"] for it in interview["items"][5:7])
+    from app.db import load_bank
+    react_questions = {q["q"] for q in load_bank()["tech"] if "react" in q["tags"]}
+    assert all(it["question"] in react_questions for it in interview["items"][5:7])
     problem = interview["items"][7]["problem"]
     assert problem["tests"] and problem["examples"] and "python" in problem["starters"]
     assert len({it["question"] for it in interview["items"]}) == 8
@@ -365,3 +367,12 @@ def test_offline_coding_scores_follow_test_results():
     bad = bot.evaluate_one({"kind": "coding", "answer": "print(0)", "passed": 1, "total": 6, "keypoints": []})
     assert good["scores"]["relevance"] == 5 and bad["scores"]["relevance"] < 3
     assert bot.evaluate_one({"kind": "coding", "answer": "", "passed": 0, "total": 6})["scores"]["structure"] == 1
+
+
+def test_concurrent_requests_do_not_share_sqlite_threads(client):
+    """回歸測試：連線在一條執行緒建立、在另一條使用時不能出錯。"""
+    from concurrent.futures import ThreadPoolExecutor
+    iid = start(client)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        codes = list(pool.map(lambda _: client.get(f"/api/interviews/{iid}").status_code, range(40)))
+    assert codes == [200] * 40
