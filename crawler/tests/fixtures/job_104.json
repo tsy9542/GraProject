@@ -1,0 +1,27 @@
+{
+  "data": {
+    "header": {
+      "jobName": "後端工程師（Python）",
+      "custName": "範例科技股份有限公司",
+      "appearDate": "2026/12/18"
+    },
+    "jobDetail": {
+      "jobDescription": "1. 開發與維護 RESTful API\n2. 設計 PostgreSQL 資料表與查詢優化\n3. 撰寫單元測試並參與程式碼審查",
+      "jobCategory": [
+        {"code": "2007001004", "description": "軟體工程師"},
+        {"code": "2007001006", "description": "Internet程式設計師"}
+      ]
+    },
+    "condition": {
+      "specialty": [
+        {"code": "12001003012", "description": "Python"},
+        {"code": "12001004016", "description": "PostgreSQL"},
+        {"code": "12001007003", "description": "Docker"}
+      ],
+      "skill": [
+        {"code": "11009001007", "description": "後端程式開發"}
+      ],
+      "other": "熟悉 Git 版本控制，有 AWS 經驗佳。"
+    }
+  }
+}

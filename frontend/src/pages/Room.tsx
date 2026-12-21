@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import Avatar from '../components/Avatar'
+import { api, ApiError, type Interview } from '../lib/api'
+import { useDictation, useSpeaker } from '../lib/speech'
+
+const VOICE_KEY = 'gp-voice'
+
+function readVoicePref() {
+  try { return localStorage.getItem(VOICE_KEY) !== 'off' } catch { return true }
+}
+
+function clock(s: number) {
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export default function Room() {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const [interview, setInterview] = useState<Interview | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [started, setStarted] = useState(false)
+  const [answer, setAnswer] = useState('')
+  const [sending, setSending] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  const [error, setError] = useState('')
+  const [seconds, setSeconds] = useState(0)
+  const [voiceOn, setVoiceOn] = useState(readVoicePref)
+  const speaker = useSpeaker()
+  const base = useRef('')
+  const box = useRef<HTMLTextAreaElement>(null)
+  const dictation = useDictation((text) => setAnswer((base.current ? base.current + ' ' : '') + text))
+
+  useEffect(() => {
+    api.interview(id).then(data => {
+      if (data.status === 'done') navigate(`/interviews/${id}/report`, { replace: true })
+      else setInterview(data)
+    }).catch(err => setLoadError(err instanceof ApiError ? err.message : '載入失敗。'))
+  }, [id, navigate])
+
+  const index = interview ? interview.items.findIndex(it => !it.answered || it.followup) : -1
+  const current = index >= 0 ? interview!.items[index] : null
+  const prompt = current ? (current.followup ?? current.question) : ''
+
+  const finish = useCallback(async () => {
+    speaker.stop()
+    setFinishing(true)
+    try {
+      await api.finish(id)
+      navigate(`/interviews/${id}/report`)
+    } catch (err) {
+      setFinishing(false)
+      setError(err instanceof ApiError ? err.message : '評分失敗，請再按一次。')
+    }
+  }, [id, navigate, speaker])
+
+  // 換題時：朗讀題目、計時歸零、游標移到作答區
+  useEffect(() => {
+    if (!started || !prompt) return
+    setSeconds(0)
+    if (voiceOn) speaker.speak(prompt)
+    box.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prompt, started])
+
+  useEffect(() => {
+    if (!started || !current || finishing) return
+    const t = window.setInterval(() => setSeconds(s => s + 1), 1000)
+    return () => window.clearInterval(t)
+  }, [started, current, finishing])
+
+  useEffect(() => {
+    if (started && interview && index === -1 && !finishing && !error) finish()
+  }, [started, interview, index, finishing, error, finish])
+
+  function toggleVoice(on: boolean) {
+    setVoiceOn(on)
+    try { localStorage.setItem(VOICE_KEY, on ? 'on' : 'off') } catch { /* 無法儲存偏好不影響練習 */ }
+    if (!on) speaker.stop()
+  }
+
+  function toggleMic() {
+    if (dictation.listening) return dictation.stop()
+    speaker.stop()
+    base.current = answer.trim()
+    dictation.start()
+  }
+
+  async function send(text: string) {
+    if (!interview || !current) return
+    dictation.stop()
+    speaker.stop()
+    setSending(true)
+    setError('')
+    try {
+      const { followup } = await api.answer(id, current.id, text)
+      const items = interview.items.map(it => it.id !== current.id ? it
+        : it.followup ? { ...it, followup: null } : { ...it, answered: true, followup })
+      setInterview({ ...interview, items })
+      setAnswer('')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '送出失敗，請再試一次。')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!answer.trim()) { setError('還沒有輸入回答。不想回答可以按「略過這題」。'); return }
+    send(answer.trim())
+  }
+
+  if (loadError) return <section className="sheet narrow"><h1>{loadError}</h1><Link className="btn primary" to="/">回到首頁</Link></section>
+  if (!interview) return <p className="loading">載入面試中…</p>
+
+  const total = interview.items.length
+  const job = interview.job
+
+  return (
+    <div className="room">
+      <aside className="interviewer" aria-label="面試官">
+        <Avatar mouth={speaker.mouth} listening={dictation.listening} />
+        <p className="iv-name">面試官</p>
+        <p className="iv-role">{job.title}{job.company && `｜${job.company}`}</p>
+        <div className="voice-controls">
+          <button className="btn small" type="button" onClick={() => speaker.speak(prompt)} disabled={!speaker.supported || !prompt}>再念一次</button>
+          <label className="switch">
+            <input type="checkbox" checked={voiceOn} onChange={e => toggleVoice(e.target.checked)} disabled={!speaker.supported} />
+            朗讀題目
+          </label>
+        </div>
+        {!speaker.supported && <p className="voice-note">這個瀏覽器不支援語音朗讀，題目會以文字顯示。</p>}
+      </aside>
+
+      <section className="stage">
+        <ol className="progress" aria-label={`面試進度，第 ${Math.min(index + 1, total)} 題，共 ${total} 題`}>
+          {interview.items.map((it, i) => (
+            <li key={it.id} className={i < index || index === -1 ? 'done' : i === index ? 'now' : ''} aria-current={i === index ? 'step' : undefined}>
+              <span className="sr-only">{it.kind === 'hr' ? '人資題' : '技術題'} {i + 1}</span>
+            </li>
+          ))}
+        </ol>
+
+        {!started ? (
+          <div className="ready">
+            <h1>準備好就開始吧</h1>
+            <p>共 {total} 題：先三題人資題，再三題技術題。每題建議回答一到兩分鐘，回答太簡短時面試官會追問。</p>
+            <p className="hint">按下開始後，面試官會念出題目。用說的回答需要允許瀏覽器使用麥克風。</p>
+            <button className="btn primary" type="button" onClick={() => setStarted(true)}>開始面試</button>
+          </div>
+        ) : finishing || !current ? (
+          <div className="finishing" role="status">
+            <div className="pen" aria-hidden="true" />
+            <p>面試官正在填寫評核表…</p>
+            {error && <><p className="error" role="alert">{error}</p><button className="btn primary" onClick={finish}>重新評分</button></>}
+          </div>
+        ) : (
+          <>
+            <div className="bubble" aria-live="polite">
+              <p className="q-kind">第 {index + 1} 題・{current.kind === 'hr' ? '人資題' : '技術題'}{current.followup && '・追問'}</p>
+              {current.followup ? (
+                <>
+                  <p className="q-prev">原題：{current.question}</p>
+                  <p className="q-text">{current.followup}</p>
+                </>
+              ) : <p className="q-text">{current.question}</p>}
+            </div>
+
+            <form className="answer" onSubmit={submit}>
+              <label htmlFor="answer-box" className="sr-only">你的回答</label>
+              <textarea id="answer-box" ref={box} rows={7} maxLength={4000} value={answer}
+                onChange={e => setAnswer(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e) }}
+                placeholder={dictation.supported ? '在這裡輸入回答，或按下「用說的回答」。' : '在這裡輸入回答。'} />
+              <div className="answer-bar">
+                {dictation.supported && (
+                  <button className={`btn mic${dictation.listening ? ' on' : ''}`} type="button" aria-pressed={dictation.listening} onClick={toggleMic}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+                    <span>{dictation.listening ? '停止錄音' : '用說的回答'}</span>
+                  </button>
+                )}
+                <span className={`timer${seconds > 150 ? ' over' : ''}`} aria-label={`已作答 ${clock(seconds)}`}>{clock(seconds)}</span>
+                <span className="spacer" />
+                <button className="btn quiet" type="button" disabled={sending} onClick={() => send('')}>略過這題</button>
+                <button className="btn primary" type="submit" disabled={sending}>{sending ? '送出中…' : '送出回答'}</button>
+              </div>
+              {(error || dictation.error) && <p className="error" role="alert">{error || dictation.error}</p>}
+            </form>
+          </>
+        )}
+      </section>
+    </div>
+  )
+}

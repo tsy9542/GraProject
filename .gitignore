@@ -14,3 +14,9 @@ instance/
 *.key
 secrets.json
 credentials.json
+node_modules/
+dist/
+target/
+*.db
+*.db-wal
+*.db-shm

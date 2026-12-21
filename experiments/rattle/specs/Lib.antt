@@ -1,0 +1,7 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+-- clamp lo hi x：小於 lo 取 lo，大於 hi 取 hi，其餘維持 x。
+abbrev pub clamp : ℕ → ℕ → ℕ → ℕ
+clamp lo hi x = cond (ltb x lo) lo (cond (ltb hi x) hi x)
