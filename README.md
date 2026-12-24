@@ -1,5 +1,7 @@
 # 資人知面：資訊人員 AI 面試訓練系統
 
+[支持這個專案](https://sponsor.madebyseren.com/support?project=ai-interview-coach)
+
 [![CI](https://github.com/tsy9542/ai-interview-coach/actions/workflows/ci.yml/badge.svg)](https://github.com/tsy9542/ai-interview-coach/actions/workflows/ci.yml)
 [![Pages](https://github.com/tsy9542/ai-interview-coach/actions/workflows/pages.yml/badge.svg)](https://github.com/tsy9542/ai-interview-coach/actions/workflows/pages.yml)
 
